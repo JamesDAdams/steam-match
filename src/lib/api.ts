@@ -1,10 +1,25 @@
 const JSON_HEADERS = { 'Content-Type': 'application/json' };
 
+/**
+ * Réaction globale à une session invalide.
+ *
+ * POURQUOI : un 401 arrivait sous forme de message rouge au milieu d'une page
+ * (« Session expirée — reconnecte-toi avec Steam »), y compris sur les pages
+ * publiques qui interrogent l'API en tâche de fond. L'utilisateur n'avait aucun
+ * moyen de savoir quoi faire. On le renvoie simplement vers la connexion, une
+ * seule fois, au lieu de laisser chaque vue afficher l'erreur.
+ */
+let unauthorizedHandler: (() => void) | null = null;
+
+export function setUnauthorizedHandler(fn: (() => void) | null) {
+  unauthorizedHandler = fn;
+}
+
 async function handle<T>(p: Promise<Response>): Promise<T> {
   const res = await p;
 
   if (res.status === 401) {
-    // Session expirée : on n'insiste pas, le header affichera le bouton Steam.
+    if (unauthorizedHandler) unauthorizedHandler();
     throw new ApiError(401, 'Session expirée — reconnecte-toi avec Steam.');
   }
 

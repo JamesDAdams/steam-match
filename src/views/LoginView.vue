@@ -17,6 +17,8 @@ const errorMsg = computed(() =>
   typeof route.query.error === 'string' ? route.query.error : null,
 );
 const denied = computed(() => route.query.denied === '1');
+/** Renvoyé par l'API parce que la session n'était plus valide. */
+const sessionExpired = computed(() => route.query.session === 'expired');
 const deniedId = computed(() =>
   typeof route.query.id === 'string' ? route.query.id : '',
 );
@@ -291,6 +293,16 @@ onMounted(refresh);
 
       <!-- ══════════ Page publique ══════════ -->
       <section v-else>
+        <!-- Session devenue invalide : c'est ici qu'il faut le dire, puisque
+             justement on n'est plus reconnu. -->
+        <div v-if="sessionExpired" class="alert alert-warn mb-6">
+          <p class="font-semibold">Ta session a expiré</p>
+          <p class="mt-1 text-xs">
+            Reconnecte-toi avec Discord pour continuer — tu n'as rien perdu : tes
+            données et celles du groupe sont intactes.
+          </p>
+        </div>
+
         <!-- Connecté mais accès révoqué : membership perdue depuis la connexion -->
         <div v-if="me.authenticated" class="alert alert-warn mb-6">
           <p class="font-semibold">Accès suspendu</p>

@@ -1,5 +1,6 @@
 import { createApp } from 'vue';
 import { createRouter, createWebHistory } from 'vue-router';
+import { setUnauthorizedHandler } from './lib/api';
 import App from './App.vue';
 import './style.css';
 
@@ -107,6 +108,23 @@ router.beforeEach(async (to) => {
     }
   }
   return true;
+});
+
+/**
+ * Session invalide (cookie expiré, compte supprimé…) : on renvoie vers la page
+ * de connexion avec une explication, au lieu de laisser chaque vue afficher un
+ * message d'erreur rouge au milieu de son contenu.
+ */
+setUnauthorizedHandler(() => {
+  const current = router.currentRoute.value;
+  if (current.path === '/') {
+    // Déjà sur la page de connexion : inutile de boucler.
+    if (current.query.session !== 'expired') {
+      router.replace({ path: '/', query: { ...current.query, session: 'expired' } });
+    }
+    return;
+  }
+  router.replace({ path: '/', query: { session: 'expired', from: current.fullPath } });
 });
 
 const app = createApp(App);

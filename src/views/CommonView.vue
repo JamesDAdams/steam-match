@@ -130,8 +130,14 @@ const enrichmentPct = computed(() => {
   return Math.round((cacheState.value.enriched / cacheState.value.total) * 100);
 });
 
-async function load() {
-  loading.value = true;
+/**
+ * Charge la liste des jeux.
+ *
+ * `silent` : rafraîchissement de fond (fin d'enrichissement) — on ne veut ni
+ * indicateur de chargement, ni remplacement visuel des cartes déjà affichées.
+ */
+async function load(opts: { silent?: boolean } = {}) {
+  if (!opts.silent) loading.value = true;
   error.value = null;
   try {
     const data = await apiGet<{
@@ -237,16 +243,28 @@ function stopAutoRefresh() {
   }
 }
 
+/**
+ * Rafraîchissement de la barre d'enrichissement UNIQUEMENT.
+ *
+ * POURQUOI : la version précédente rechargeait aussi la liste des jeux toutes
+ * les 5 secondes. Les cartes étaient donc reconstruites en boucle — images qui
+ * clignotent, filtres qui bougent, et un simple message d'erreur réseau
+ * s'affichait au milieu de la grille. Seule la progression doit vivre ici.
+ *
+ * La liste est rafraîchie UNE fois, discrètement, quand tout est enrichi : les
+ * genres et les tags des filtres sont alors complets.
+ */
 function startAutoRefresh() {
   if (refreshTimer) return;
   refreshTimer = setInterval(async () => {
     if (document.hidden) return;
+
     await loadGroup();
+
     if ((cacheState.value?.pending ?? 0) === 0) {
       stopAutoRefresh();
-      return;
+      await load({ silent: true });
     }
-    await load();
   }, REFRESH_MS);
 }
 
