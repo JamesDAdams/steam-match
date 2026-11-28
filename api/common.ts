@@ -304,6 +304,11 @@ async function handleWishlist(req: VercelRequest, res: VercelResponse, db: any) 
       name: meta?.name ?? `App ${appid}`,
       headerImage: meta?.headerImage ?? null,
       genres: meta?.genres ?? [],
+      // Même forme que côté « possédés » : le rendu parcourt ces tableaux
+      // quel que soit l'onglet (un champ absent faisait planter la page).
+      tags: meta?.tags ?? [],
+      totalPlaytime: 0,
+      players: [],
       enriched: Boolean(meta?.enrichedAt),
       cheapestPrice: meta?.cheapestPrice ?? null,
       cheapestStore: meta?.cheapestStore ?? null,

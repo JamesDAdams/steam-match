@@ -136,6 +136,16 @@ app.config.errorHandler = (err, _instance, info) => {
     '\nDétails complets dans la console (F12).';
 };
 
+/**
+ * Le bandeau d'erreur est posé dans le DOM et n'en sort jamais : une erreur
+ * passagère restait affichée sur TOUTES les pages suivantes, ce qui donnait
+ * l'impression que tout le site était cassé. On le retire à chaque navigation ;
+ * si la page suivante échoue à son tour, il réapparaît aussitôt.
+ */
+router.afterEach(() => {
+  document.getElementById('fatal-error')?.remove();
+});
+
 // Une navigation qui échoue ne doit pas rester muette non plus.
 router.onError((err) => {
   console.error('[router]', err);

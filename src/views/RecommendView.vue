@@ -177,7 +177,7 @@ onMounted(load);
 
           <div v-if="r.genres.length" class="mt-2 flex flex-wrap gap-1">
             <span v-for="g in r.genres.slice(0, 4)" :key="g" class="badge bg-app-surface2 text-brand">{{ g }}</span>
-            <span v-for="t in r.tags.slice(0, 3)" :key="t" class="badge bg-app-surface2 text-fg-muted">{{ t }}</span>
+            <span v-for="t in (r.tags ?? []).slice(0, 3)" :key="t" class="badge bg-app-surface2 text-fg-muted">{{ t }}</span>
           </div>
 
           <!-- Score par membre -->

@@ -118,7 +118,9 @@ const availableGenres = computed(() =>
 const availableTags = computed(() => {
   const counts: Record<string, number> = {};
   for (const g of games.value) {
-    for (const t of g.tags) counts[t] = (counts[t] ?? 0) + 1;
+    // `tags` peut manquer (réponse en mode wishlist d'une ancienne version) :
+    // sans ce garde-fou, une seule entrée fait planter tout le rendu.
+    for (const t of g.tags ?? []) counts[t] = (counts[t] ?? 0) + 1;
   }
   return Object.entries(counts).sort((a, b) => b[1] - a[1]).slice(0, 40);
 });
@@ -148,7 +150,18 @@ async function load() {
       sort: sortBy.value,
       enriched: onlyEnriched.value ? '1' : undefined,
     });
-    games.value = data.games ?? [];
+    /**
+     * Normalisation : le mode « wishlist » renvoie une forme légèrement
+     * différente (pas de `tags`, pas de `players`). On complète ici, à un seul
+     * endroit, pour que le rendu ne puisse plus tomber sur un champ absent.
+     */
+    games.value = (data.games ?? []).map((g) => ({
+      ...g,
+      genres: g.genres ?? [],
+      tags: g.tags ?? [],
+      players: g.players ?? [],
+      totalPlaytime: g.totalPlaytime ?? 0,
+    }));
     total.value = data.total ?? 0;
     memberCount.value = data.memberCount ?? 0;
     wishMessage.value = (data as any).message ?? null;
@@ -444,15 +457,15 @@ onUnmounted(stopAutoRefresh);
           <div class="p-3">
             <h3 class="truncate font-semibold text-fg-strong" :title="g.name">{{ g.name }}</h3>
 
-            <div v-if="g.genres.length" class="mt-2 flex flex-wrap gap-1">
-              <span v-for="gen in g.genres.slice(0, 3)" :key="gen" class="badge bg-app-surface2 text-brand">
+            <div v-if="(g.genres ?? []).length" class="mt-2 flex flex-wrap gap-1">
+              <span v-for="gen in (g.genres ?? []).slice(0, 3)" :key="gen" class="badge bg-app-surface2 text-brand">
                 {{ gen }}
               </span>
             </div>
 
             <div class="mt-3 flex items-center justify-between text-xs text-fg-muted">
               <span class="flex items-center gap-1">
-                🕐 {{ formatPlaytime(g.totalPlaytime) }}
+                🕐 {{ formatPlaytime(g.totalPlaytime ?? 0) }}
               </span>
               <span v-if="mode === 'wishlist'" class="truncate" :title="(g.ownerNames ?? []).join(', ')">
                 <template v-if="g.ownerCount">
@@ -474,8 +487,14 @@ onUnmounted(stopAutoRefresh);
               >
                 clé dès {{ formatPrice(g.cheapestPrice, g.cheapestCurrency ?? 'EUR') }}
               </span>
-              <span v-else class="truncate" :title="g.players.join(', ')">
-                {{ g.players.slice(0, 2).join(', ') }}<template v-if="g.players.length > 2"> +{{ g.players.length - 2 }}</template>
+              <span
+                v-if="mode !== 'wishlist'"
+                class="truncate"
+                :title="(g.players ?? []).join(', ')"
+              >
+                {{ (g.players ?? []).slice(0, 2).join(', ') }}<template v-if="(g.players ?? []).length > 2">
+                  +{{ (g.players ?? []).length - 2 }}</template
+                >
               </span>
             </div>
           </div>
