@@ -3,6 +3,7 @@ import { getDb } from '../db/index.ts';
 import { users, gameCache, steamLinks, discordUsers } from '../db/schema.ts';
 import { sql, eq } from 'drizzle-orm';
 import { requireAccess } from '../lib/access.ts';
+import { MAX_ATTEMPTS, MAX_ATTEMPTS_UNNAMED } from '../lib/enrich-worker.ts';
 
 /**
  * GET /api/group
@@ -37,10 +38,23 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       .leftJoin(discordUsers, eq(discordUsers.discordId, steamLinks.discordId))
       .orderBy(steamLinks.linkedAt);
 
+    /**
+     * `unreachable` : jeux dont Steam ne veut plus rien dire (bêta retirée,
+     * appid délisté…). Le travailleur arrête de les réessayer au bout de
+     * MAX_ATTEMPTS, mais ils restaient comptés « à enrichir » pour toujours :
+     * la barre de progression affichait 1169 / 1170 et ne finissait jamais.
+     */
     const [counts] = await db
       .select({
         total: sql<number>`count(*)::int`,
         enriched: sql<number>`count(*) filter (where ${gameCache.enrichedAt} is not null)::int`,
+        unreachable: sql<number>`count(*) filter (
+          where ${gameCache.enrichedAt} is null
+            and not (
+              ${gameCache.enrichAttempts} < ${MAX_ATTEMPTS}
+              or (${gameCache.name} ~ '^App [0-9]+$' and ${gameCache.enrichAttempts} < ${MAX_ATTEMPTS_UNNAMED})
+            )
+        )::int`,
       })
       .from(gameCache);
 
@@ -54,7 +68,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       cache: {
         total: counts?.total ?? 0,
         enriched: counts?.enriched ?? 0,
-        pending: (counts?.total ?? 0) - (counts?.enriched ?? 0),
+        /** Jeux définitivement introuvables : hors du décompte de progression. */
+        unreachable: counts?.unreachable ?? 0,
+        pending: Math.max(
+          0,
+          (counts?.total ?? 0) - (counts?.enriched ?? 0) - (counts?.unreachable ?? 0),
+        ),
       },
     });
   } catch (err: any) {

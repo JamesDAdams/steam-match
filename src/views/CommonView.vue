@@ -44,7 +44,13 @@ const loading = ref(true);
 const error = ref<string | null>(null);
 
 // Synchronisation
-const cacheState = ref<{ total: number; enriched: number; pending: number } | null>(null);
+const cacheState = ref<{
+  total: number;
+  enriched: number;
+  pending: number;
+  /** Jeux que Steam ne connaît plus (bêta retirée…) : hors du décompte. */
+  unreachable?: number;
+} | null>(null);
 
 // Mode : jeux possédés en commun, ou wishlist croisée
 const mode = ref<'owned' | 'wishlist'>('owned');
@@ -125,9 +131,21 @@ const availableTags = computed(() => {
   return Object.entries(counts).sort((a, b) => b[1] - a[1]).slice(0, 40);
 });
 
+/**
+ * Part réellement enrichissable. Les jeux introuvables chez Steam (bêta
+ * retirée, appid délisté) ne seront jamais enrichis : les compter bloquait la
+ * barre à 99 % à vie.
+ */
+const enrichable = computed(() => {
+  const c = cacheState.value;
+  if (!c) return 0;
+  return Math.max(0, c.total - (c.unreachable ?? 0));
+});
+
 const enrichmentPct = computed(() => {
-  if (!cacheState.value || cacheState.value.total === 0) return 0;
-  return Math.round((cacheState.value.enriched / cacheState.value.total) * 100);
+  const total = enrichable.value;
+  if (!cacheState.value || total === 0) return 0;
+  return Math.min(100, Math.round((cacheState.value.enriched / total) * 100));
 });
 
 /**
@@ -311,7 +329,7 @@ onUnmounted(stopAutoRefresh);
     <div v-if="cacheState && cacheState.pending > 0" class="card mb-6">
       <div class="flex items-center justify-between text-sm">
         <span class="text-fg">
-          Enrichissement des genres — {{ cacheState.enriched }} / {{ cacheState.total }} jeux
+          Enrichissement des genres — {{ cacheState.enriched }} / {{ enrichable }} jeux
         </span>
         <span class="text-brand">{{ enrichmentPct }} %</span>
       </div>
@@ -321,6 +339,12 @@ onUnmounted(stopAutoRefresh);
       <p class="mt-2 text-xs text-fg-faint">
         Les métadonnées (noms, genres, prix) se remplissent automatiquement en
         arrière-plan. Rien à faire : les filtres se complètent au fil des minutes.
+        <template v-if="(cacheState.unreachable ?? 0) > 0">
+          {{ cacheState.unreachable }} jeu{{ (cacheState.unreachable ?? 0) > 1 ? 'x' : '' }}
+          introuvable{{ (cacheState.unreachable ?? 0) > 1 ? 's' : '' }} chez Steam
+          (bêta retirée, fiche supprimée) — écarté{{ (cacheState.unreachable ?? 0) > 1 ? 's' : '' }}
+          du décompte.
+        </template>
       </p>
     </div>
 

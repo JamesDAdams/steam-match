@@ -56,14 +56,14 @@ export interface EnrichOptions {
   withPrices?: boolean;
 }
 
-const MAX_ATTEMPTS = 3;
+export const MAX_ATTEMPTS = 3;
 /**
  * Un jeu peut échouer définitivement sur les genres/prix (délisté, région…),
  * mais on ne veut PAS abandonner son NOM : un « App 12345 » qui ne progresse
  * plus restait affiché indéfiniment comme « en cours d'identification ».
  * Ces lignes gardent donc une marge de tentatives plus large.
  */
-const MAX_ATTEMPTS_UNNAMED = 10;
+export const MAX_ATTEMPTS_UNNAMED = 10;
 
 /**
  * Version courante du schéma d'enrichissement.
@@ -193,12 +193,26 @@ async function enrichMeta(appid: number): Promise<boolean> {
   const meta = await fetchMetadata(appid);
 
   if (!meta) {
+    /**
+     * Steam ne connaît plus ce jeu (bêta retirée, fiche supprimée…). Au bout
+     * de MAX_ATTEMPTS on le marque en échec définitif : il sort alors du
+     * décompte de progression au lieu de laisser la barre à 99 % à vie.
+     */
+    const [row] = await db
+      .select({ attempts: gameCache.enrichAttempts })
+      .from(gameCache)
+      .where(eq(gameCache.appid, appid))
+      .limit(1);
+
+    const exhausted = (row?.attempts ?? 0) + 1 >= MAX_ATTEMPTS;
+
     await db
       .update(gameCache)
       .set({
         enrichAttempts: sql`${gameCache.enrichAttempts} + 1`,
         enrichClaimedAt: null,
         updatedAt: new Date(),
+        ...(exhausted ? { enrichFailed: true } : {}),
       })
       .where(eq(gameCache.appid, appid));
     return false;
