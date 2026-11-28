@@ -464,7 +464,8 @@ onUnmounted(stopAutoRefresh);
             </div>
 
             <div class="mt-3 flex items-center justify-between text-xs text-fg-muted">
-              <span class="flex items-center gap-1">
+              <!-- Le temps de jeu n'a pas de sens pour un jeu seulement souhaité. -->
+              <span v-if="mode !== 'wishlist'" class="flex items-center gap-1">
                 🕐 {{ formatPlaytime(g.totalPlaytime ?? 0) }}
               </span>
               <span v-if="mode === 'wishlist'" class="truncate" :title="(g.ownerNames ?? []).join(', ')">
