@@ -115,6 +115,37 @@ const minOwners = computed(() => {
 const sortBy = ref<'players' | 'playtime' | 'name'>('players');
 const onlyEnriched = ref(false);
 
+/**
+ * Recherche libre par nom.
+ *
+ * Filtrage côté navigateur : la liste complète est déjà chargée (quelques
+ * centaines de jeux au plus), donc la frappe filtre instantanément, sans
+ * aller-retour réseau ni attendre une réponse.
+ */
+const search = ref('');
+
+/** Minuscules sans accents : « Pokémon » se trouve en tapant « pokemon ». */
+function normalizeText(value: string): string {
+  return value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+}
+
+const visibleGames = computed(() => {
+  const q = normalizeText(search.value.trim());
+  if (!q) return games.value;
+  const words = q.split(/\s+/).filter(Boolean);
+  return games.value.filter((g) => {
+    const name = normalizeText(g.name ?? '');
+    return words.every((w) => name.includes(w));
+  });
+});
+
+const hasFilters = computed(
+  () => selectedGenres.value.length > 0 || selectedTags.value.length > 0 || search.value.trim() !== '',
+);
+
 const availableGenres = computed(() =>
   Object.entries(genreCounts.value)
     .sort((a, b) => b[1] - a[1])
@@ -220,6 +251,7 @@ function toggleTag(t: string) {
 }
 
 function resetFilters() {
+  search.value = '';
   selectedGenres.value = [];
   selectedTags.value = [];
   sortBy.value = 'players';
@@ -382,9 +414,48 @@ onUnmounted(stopAutoRefresh);
 
     <!-- Filtres -->
     <div class="card mb-6">
+      <!-- Recherche par nom -->
+      <div>
+        <label for="game-search" class="block text-xs font-medium text-fg-muted">
+          Rechercher un jeu
+        </label>
+        <div class="relative mt-1 sm:max-w-md">
+          <svg
+            class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-fg-faint"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            aria-hidden="true"
+          >
+            <circle cx="11" cy="11" r="7" />
+            <path d="m20 20-3.5-3.5" />
+          </svg>
+          <input
+            id="game-search"
+            v-model="search"
+            type="text"
+            autocomplete="off"
+            placeholder="Nom du jeu…"
+            class="input h-9 pl-9 pr-9"
+          />
+          <button
+            v-if="search"
+            type="button"
+            class="absolute right-2 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded text-fg-faint transition hover:text-fg-strong"
+            aria-label="Effacer la recherche"
+            @click="search = ''"
+          >
+            <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <path d="M18 6 6 18M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+      </div>
+
       <!-- Chaque contrôle a son libellé au-dessus : sans ça, la case à cocher
            tombait plus haut que la liste déroulante. -->
-      <div class="flex flex-wrap items-start gap-4">
+      <div class="mt-4 flex flex-wrap items-start gap-4">
         <div>
           <label class="block text-xs font-medium text-fg-muted">Trier par</label>
           <select
@@ -418,7 +489,7 @@ onUnmounted(stopAutoRefresh);
             Jouable immédiatement (déjà possédé)
           </label>
         </div>
-        <div v-if="selectedGenres.length || selectedTags.length" class="self-end">
+        <div v-if="hasFilters" class="self-end">
           <button class="btn-ghost h-9 text-xs" @click="resetFilters">
             Réinitialiser les filtres
           </button>
@@ -461,15 +532,28 @@ onUnmounted(stopAutoRefresh);
       <div v-for="i in 9" :key="i" class="h-48 animate-pulse rounded-lg bg-app-surface2"></div>
     </div>
 
-    <div v-else-if="games.length === 0" class="card py-12 text-center">
-      <p class="text-fg-muted">Aucun jeu ne correspond à ces critères.</p>
+    <div v-else-if="visibleGames.length === 0" class="card py-12 text-center">
+      <p class="text-fg-muted">
+        <template v-if="search.trim()">Aucun jeu ne contient « {{ search.trim() }} ».</template>
+        <template v-else>Aucun jeu ne correspond à ces critères.</template>
+      </p>
       <p class="mt-2 text-sm text-fg-faint">
-        Synchronise ta ludothèque, ou élargis les filtres.
+        <template v-if="search.trim() || selectedGenres.length || selectedTags.length">
+          Essaie un autre mot, ou
+          <button
+            type="button"
+            class="underline transition hover:no-underline"
+            @click="resetFilters"
+          >
+            réinitialise les filtres</button
+          >.
+        </template>
+        <template v-else>Synchronise ta ludothèque.</template>
       </p>
     </div>
 
     <div v-else class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-      <article v-for="g in games" :key="g.appid" class="card group overflow-hidden p-0">
+      <article v-for="g in visibleGames" :key="g.appid" class="card group overflow-hidden p-0">
         <a :href="steamStoreUrl(g.appid)" target="_blank" rel="noopener" class="block">
           <div class="relative aspect-[92/43] overflow-hidden bg-app-surface2">
             <img
@@ -545,8 +629,10 @@ onUnmounted(stopAutoRefresh);
       </article>
     </div>
 
-    <p v-if="total > 0" class="mt-6 text-center text-sm text-fg-faint">
-      {{ total }} jeu{{ total > 1 ? 'x' : '' }} affiché{{ total > 1 ? 's' : '' }}
+    <p v-if="visibleGames.length > 0" class="mt-6 text-center text-sm text-fg-faint">
+      {{ visibleGames.length }} jeu{{ visibleGames.length > 1 ? 'x' : '' }} affiché{{
+        visibleGames.length > 1 ? 's' : ''
+      }}<template v-if="search.trim()"> sur {{ games.length }}</template>
     </p>
   </div>
 </template>
