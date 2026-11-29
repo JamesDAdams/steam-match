@@ -397,13 +397,26 @@ async function syncPlaytimeThenRecap() {
   let games = 0;
   let remaining = 1;
   let rounds = 0;
+  /** Instant de départ du relevé, fixé par le serveur au premier appel. */
+  let sinceIso: string | null = null;
 
   try {
     while (remaining > 0 && rounds < 10) {
-      const r = await apiPost<{
-        report: { handled: number; failed: number; remaining: number; games: number };
-      }>('/api/admin/settings', { action: 'sync-playtime' });
+      type SyncReport = {
+        handled: number;
+        failed: number;
+        remaining: number;
+        games: number;
+        since?: string;
+      };
+      const r: { report: SyncReport } = await apiPost<{ report: SyncReport }>(
+        '/api/admin/settings',
+        { action: 'sync-playtime', since: sinceIso },
+      );
 
+      if (r.report.since) sinceIso = r.report.since;
+
+      const before = remaining;
       handled += r.report.handled;
       failed += r.report.failed;
       games += r.report.games ?? 0;
@@ -414,14 +427,16 @@ async function syncPlaytimeThenRecap() {
         `${handled} compte(s) relevé(s)` +
         (remaining ? ` — encore ${remaining}…` : ' — relevé terminé');
 
-      // Aucun compte traité : inutile d'insister, le budget serait perdu.
+      // Rien n'a bougé : plus la peine d'insister (compte injoignable).
       if (r.report.handled === 0 && r.report.failed === 0) break;
+      if (rounds > 1 && remaining >= before) break;
     }
 
     const summary =
       `${handled} compte(s) resynchronisé(s)` +
       (failed ? `, ${failed} en échec` : '') +
-      (games ? `, ${games.toLocaleString('fr-FR')} jeux relevés` : '');
+      (games ? `, ${games.toLocaleString('fr-FR')} jeux relevés` : '') +
+      (remaining > 0 ? `, ${remaining} injoignable(s)` : '');
 
     await regenerateRecap();
     recapMessage.value = `${summary} · ${recapMessage.value}`;

@@ -42,7 +42,16 @@ interface Job {
 }
 
 export async function runSteamSync(
-  opts: { budgetMs?: number } = {},
+  opts: {
+    budgetMs?: number;
+    /**
+     * Ne traiter que les comptes dont le dernier relevé est ANTÉRIEUR à cette
+     * date. Sert au relevé manuel déclenché depuis l'admin : la première
+     * réponse fixe l'instant de départ, les suivantes ne reprennent donc pas
+     * les comptes déjà relevés (sinon la boucle ne se terminait jamais).
+     */
+    onlyOlderThan?: Date;
+  } = {},
 ): Promise<SteamSyncReport> {
   const budgetMs = opts.budgetMs ?? 8_000;
   const started = Date.now();
@@ -72,14 +81,19 @@ export async function runSteamSync(
     })),
   ];
 
+  // Relevé manuel : on ne reprend que ce qui n'a pas encore été fait.
+  const pending = opts.onlyOlderThan
+    ? jobs.filter((j) => (j.lastSyncAt?.getTime() ?? 0) < opts.onlyOlderThan!.getTime())
+    : jobs;
+
   // Les plus anciens d'abord (jamais synchronisés en premier).
-  jobs.sort((a, b) => (a.lastSyncAt?.getTime() ?? 0) - (b.lastSyncAt?.getTime() ?? 0));
+  pending.sort((a, b) => (a.lastSyncAt?.getTime() ?? 0) - (b.lastSyncAt?.getTime() ?? 0));
 
   const results: SteamSyncJobResult[] = [];
   let handled = 0;
   let failed = 0;
 
-  for (const job of jobs) {
+  for (const job of pending) {
     // On garde une marge pour l'écriture en base et la réponse HTTP.
     if (Date.now() - started > budgetMs) break;
 
@@ -135,7 +149,7 @@ export async function runSteamSync(
   return {
     handled,
     failed,
-    remaining: Math.max(0, jobs.length - results.length),
+    remaining: Math.max(0, pending.length - results.length),
     durationMs: Date.now() - started,
     results,
   };

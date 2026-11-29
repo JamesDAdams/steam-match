@@ -191,7 +191,19 @@ export default async function handler(req: any, res: any) {
           20_000,
           Math.max(3_000, Number(body.budgetMs) || 8_000),
         );
-        const report = await runSteamSync({ budgetMs });
+
+        /**
+         * `since` = instant de départ du relevé, fixé par la PREMIÈRE réponse
+         * et renvoyé tel quel par le front. Sans lui, chaque appel reprenait
+         * les comptes les plus anciens — donc les mêmes — et le compteur
+         * « restants » ne descendait jamais à zéro.
+         */
+        const sinceRaw = body.since ? String(body.since) : null;
+        const sinceDate = sinceRaw ? new Date(sinceRaw) : null;
+        const since =
+          sinceDate && Number.isFinite(sinceDate.getTime()) ? sinceDate : new Date();
+
+        const report = await runSteamSync({ budgetMs, onlyOlderThan: since });
         const games = report.results.reduce((sum, r) => sum + (r.gamesCount ?? 0), 0);
 
         await updateSettings({
@@ -202,7 +214,10 @@ export default async function handler(req: any, res: any) {
             (report.remaining ? `, ${report.remaining} en attente` : ''),
         });
 
-        return res.status(200).json({ ok: true, report: { ...report, games } });
+        return res.status(200).json({
+          ok: true,
+          report: { ...report, games, since: since.toISOString() },
+        });
       }
 
       const patch: {
