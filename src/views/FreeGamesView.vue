@@ -42,6 +42,8 @@ interface Payload {
   sources: { name: string; ok: boolean; count: number; error?: string }[];
   cached?: boolean;
   stale?: boolean;
+  /** Rythme d'actualisation décidé dans l'admin. */
+  schedule?: { hours: number; hour: number };
 }
 
 const STORES: { id: Store; label: string; badge: string }[] = [
@@ -55,6 +57,7 @@ const upcoming = ref<UpcomingGame[]>([]);
 const sources = ref<Payload['sources']>([]);
 const fetchedAt = ref<string | null>(null);
 const stale = ref(false);
+const schedule = ref<{ hours: number; hour: number } | null>(null);
 const loading = ref(true);
 const error = ref<string | null>(null);
 const filter = ref<'all' | Store>('all');
@@ -73,6 +76,7 @@ async function load() {
     sources.value = data.sources ?? [];
     fetchedAt.value = data.fetchedAt ?? null;
     stale.value = Boolean(data.stale);
+    schedule.value = data.schedule ?? null;
     now.value = Date.now();
   } catch (e: any) {
     error.value = e?.message ?? 'Chargement impossible.';
@@ -148,6 +152,27 @@ const updatedLabel = computed(() => {
 });
 
 const failedSources = computed(() => sources.value.filter((s) => !s.ok));
+
+/**
+ * Rythme d'actualisation, tel que réglé dans l'admin.
+ *
+ * Le bouton « Rafraîchir » a été retiré : les offres changent à la journée, pas
+ * à la minute, et marteler les trois boutiques n'apportait rien. C'est le serveur
+ * qui relit les sources à l'heure choisie (6 h par défaut).
+ */
+const scheduleLabel = computed(() => {
+  const value = schedule.value;
+  if (!value) return null;
+
+  const time = `${String(value.hour).padStart(2, '0')} h`;
+  if (value.hours >= 24) {
+    const days = Math.round(value.hours / 24);
+    if (days === 1) return `Actualisation automatique chaque jour à ${time}`;
+    if (days === 7) return `Actualisation automatique chaque semaine (${time})`;
+    return `Actualisation automatique tous les ${days} jours, à ${time}`;
+  }
+  return `Actualisation automatique toutes les ${value.hours} h`;
+});
 </script>
 
 <template>
@@ -162,13 +187,9 @@ const failedSources = computed(() => sources.value.filter((s) => !s.ok));
           vers la boutique.
         </p>
       </div>
-      <div class="flex items-center gap-3">
-        <span v-if="updatedLabel" class="text-xs text-fg-faint">
-          Vérifié {{ updatedLabel }}
-        </span>
-        <button class="btn-ghost !py-1.5 !text-[13px]" :disabled="loading" @click="load">
-          {{ loading ? 'Chargement…' : 'Rafraîchir' }}
-        </button>
+      <div class="text-right">
+        <p v-if="updatedLabel" class="text-xs text-fg-faint">Actualisé {{ updatedLabel }}</p>
+        <p v-if="scheduleLabel" class="mt-0.5 text-[11px] text-fg-faint">{{ scheduleLabel }}</p>
       </div>
     </header>
 
@@ -178,7 +199,8 @@ const failedSources = computed(() => sources.value.filter((s) => !s.ok));
       class="rounded-lg border border-warn/40 bg-warn-soft px-3 py-2 text-xs text-warn"
     >
       Les boutiques ne répondent pas pour le moment : la liste affichée est la dernière
-      connue ({{ updatedLabel }}). Elle se mettra à jour toute seule au prochain passage.
+      connue ({{ updatedLabel }}). Elle se mettra à jour toute seule au prochain passage
+      automatique.
     </p>
     <p
       v-else-if="failedSources.length"

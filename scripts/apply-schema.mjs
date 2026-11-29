@@ -303,6 +303,11 @@ const statements = [
    )`,
   `CREATE INDEX IF NOT EXISTS sessions_discord_idx ON sessions (discord_id)`,
 
+  // ── Page « Gratuits » : rafraîchissement programmable ───────────────
+  `ALTER TABLE app_settings ADD COLUMN IF NOT EXISTS free_games_refresh_hours integer NOT NULL DEFAULT 24`,
+  `ALTER TABLE app_settings ADD COLUMN IF NOT EXISTS free_games_refresh_hour integer NOT NULL DEFAULT 6`,
+  `ALTER TABLE app_settings ADD COLUMN IF NOT EXISTS last_free_games_at timestamp with time zone`,
+
   // ── Jeux récents (temps de jeu réel, jeux partagés compris) ────────
   // GetOwnedGames ignore les jeux empruntés à une bibliothèque familiale ;
   // GetRecentlyPlayedGames les donne, avec le temps de jeu du joueur.

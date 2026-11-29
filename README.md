@@ -15,7 +15,7 @@ Production : <https://lbdg.eu> · dépôt : <https://github.com/JamesDAdams/stea
 | **Événements** | Rendez-vous du serveur Discord, lus via l'API du bot (public) |
 | **Jeux en commun** | Intersection des ludothèques, filtre par membres / genres / tags (membres) |
 | **Sorties** | Calendrier des sorties attendues, à partir des wishlists ; bascule « mes sorties » / « tout le serveur » |
-| **Gratuits** | Jeux récupérables gratuitement en ce moment sur Steam, Epic et GOG (public) |
+| **Gratuits** | Jeux récupérables gratuitement en ce moment sur Steam, Epic et GOG (public) — actualisation automatique, réglable dans l'admin (une fois par jour à 6 h par défaut) |
 | **Récap'** | Chiffres des N derniers jours (page texte, publique en option) + image générée et publiée dans Discord |
 | **Membres** | Annuaire et fiches ; chaque personne choisit ce qui est public |
 | **Profil** | Ludothèque fusionnée Steam + GOG + Epic, wishlist, comptes liés, Twitch, visibilité |
@@ -46,11 +46,14 @@ Fonctionnement notable :
   agrège quatre sources — le flux officiel des promotions d'Epic (avec la
   semaine suivante), la recherche Steam filtrée sur les promos −100 %,
   GamerPower (clés et giveaways Steam/Epic/GOG) et CheapShark en filet de
-  sécurité. Résultat mis en cache 10 minutes en base (`free_games_cache`) pour
-  ne pas marteler les sources.
+  sécurité. Résultat mis en cache en base (`free_games_cache`) et relu par une
+  tâche planifiée — une fois par jour à 6 h par défaut, fréquence et heure
+  réglables dans l'admin. Pas de bouton « rafraîchir » : les offres changent à
+  la journée, et marteler les boutiques n'apporterait rien.
 - **Cron Netlify** : synchronisation Steam (toutes les heures), publications
   Discord (sorties le matin, récap' à l'heure choisie), synchro GOG/Epic,
-  relecture des événements et de leurs intéressés toutes les 5 minutes.
+  relecture des événements et de leurs intéressés toutes les 5 minutes, et
+  rafraîchissement des jeux gratuits (6 h par défaut).
 
 ## Stack
 

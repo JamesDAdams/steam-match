@@ -514,6 +514,14 @@ export const appSettings = pgTable('app_settings', {
   discordVerifyKey: text('discord_verify_key'),
 
   /**
+   * Page « Gratuits » : fréquence de rafraîchissement des offres, en heures
+   * (24 = une fois par jour) et heure de Paris du rendez-vous.
+   */
+  freeGamesRefreshHours: integer('free_games_refresh_hours').notNull().default(24),
+  freeGamesRefreshHour: integer('free_games_refresh_hour').notNull().default(6),
+  lastFreeGamesAt: timestamp('last_free_games_at', { withTimezone: true }),
+
+  /**
    * Dernier appel reçu de Discord sur l'URL d'interaction (ping de validation
    * ou clic). Sert de diagnostic dans l'admin : « jamais reçu » signifie que
    * l'URL déclarée dans le portail Discord ne pointe pas ici.

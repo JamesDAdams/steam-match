@@ -19,6 +19,7 @@ import {
   setInteractionsEndpointUrl,
 } from '../discord-bot.ts';
 import { generateRecapImage, getStoredRecap } from '../recap.ts';
+import { getFreeGamesCacheInfo, refreshFreeGames } from '../free-games.ts';
 
 /**
  * /api/admin/settings — réglages de la synchronisation Steam.
@@ -38,11 +39,12 @@ export default async function handler(req: any, res: any) {
 
   try {
     if (method === 'GET') {
-      const [settings, counts, channels, recap] = await Promise.all([
+      const [settings, counts, channels, recap, freeGames] = await Promise.all([
         getSettings(),
         countTrackedAccounts(),
         listTextChannels().catch(() => []),
         getStoredRecap(),
+        getFreeGamesCacheInfo().catch(() => null),
       ]);
 
       /**
@@ -120,6 +122,17 @@ export default async function handler(req: any, res: any) {
           : null,
         recapChannel,
         eventAnnounceChannel,
+        /**
+         * Page « Gratuits » : quand le cache a été rempli, combien d'offres, et
+         * à quelle heure il se rafraîchit. Sans ça, l'admin n'a aucun moyen de
+         * savoir si le rafraîchissement quotidien a bien eu lieu.
+         */
+        freeGames: {
+          refreshHours: settings.freeGamesRefreshHours,
+          refreshHour: settings.freeGamesRefreshHour,
+          lastAt: settings.lastFreeGamesAt,
+          cache: freeGames,
+        },
         interactions,
         today: todayInParis(),
         // Sélecteur de salon dans l'admin : plus simple qu'un identifiant à
@@ -148,6 +161,19 @@ export default async function handler(req: any, res: any) {
       if (body.action === 'run-releases') {
         const report = await runReleaseNotifications({ force: true });
         return res.status(200).json({ ok: true, report });
+      }
+
+      if (body.action === 'run-free-games') {
+        const result = await refreshFreeGames();
+        return res.status(200).json({
+          ok: true,
+          report: {
+            games: result.games.length,
+            upcoming: result.upcoming.length,
+            fetchedAt: result.fetchedAt,
+            sources: result.sources,
+          },
+        });
       }
 
       if (body.action === 'run-recap') {
@@ -237,6 +263,8 @@ export default async function handler(req: any, res: any) {
         recapChannelId?: string | null;
         recapMessageId?: string | null;
         eventAnnounceChannelId?: string | null;
+        freeGamesRefreshHours?: number;
+        freeGamesRefreshHour?: number;
       } = {};
 
       if (typeof body.recommendationsEnabled === 'boolean') {
@@ -310,6 +338,21 @@ export default async function handler(req: any, res: any) {
           return res.status(400).json({ error: 'Heure de régénération invalide (0 à 23).' });
         }
         patch.recapHour = hour;
+      }
+
+      if (body.freeGamesRefreshHours !== undefined && body.freeGamesRefreshHours !== null) {
+        const h = Number(body.freeGamesRefreshHours);
+        if (!Number.isFinite(h) || h < 1 || h > STEAM_SYNC_MAX_HOURS) {
+          return res.status(400).json({ error: 'Fréquence de rafraîchissement invalide.' });
+        }
+        patch.freeGamesRefreshHours = Math.round(h);
+      }
+      if (body.freeGamesRefreshHour !== undefined && body.freeGamesRefreshHour !== null) {
+        const hour = Number(body.freeGamesRefreshHour);
+        if (!Number.isInteger(hour) || hour < 0 || hour > 23) {
+          return res.status(400).json({ error: 'Heure de rafraîchissement invalide (0 à 23).' });
+        }
+        patch.freeGamesRefreshHour = hour;
       }
 
       if (typeof body.enabled === 'boolean') {

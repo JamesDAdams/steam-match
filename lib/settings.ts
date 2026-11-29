@@ -54,6 +54,12 @@ export interface AppSettings {
   /** Dernier appel d'interaction reçu de Discord (diagnostic admin). */
   lastInteractionAt: Date | null;
   lastInteractionKind: string | null;
+  /** Page « Gratuits » : fréquence de rafraîchissement des offres, en heures. */
+  freeGamesRefreshHours: number;
+  /** Heure du rafraîchissement quand la fréquence est quotidienne (Paris). */
+  freeGamesRefreshHour: number;
+  /** Dernier rafraîchissement réel des offres (cron ou admin). */
+  lastFreeGamesAt: Date | null;
 }
 
 const ROW_ID = 'app';
@@ -88,6 +94,9 @@ const DEFAULTS: AppSettings = {
   recapMessageId: null,
   eventAnnounceChannelId: null,
   discordVerifyKey: null,
+  freeGamesRefreshHours: 24,
+  freeGamesRefreshHour: 6,
+  lastFreeGamesAt: null,
   lastInteractionAt: null,
   lastInteractionKind: null,
 };
@@ -130,6 +139,9 @@ export async function getSettings(): Promise<AppSettings> {
     discordVerifyKey: row.discordVerifyKey ?? null,
     lastInteractionAt: row.lastInteractionAt ?? null,
     lastInteractionKind: row.lastInteractionKind ?? null,
+    freeGamesRefreshHours: row.freeGamesRefreshHours ?? 24,
+    freeGamesRefreshHour: row.freeGamesRefreshHour ?? 6,
+    lastFreeGamesAt: row.lastFreeGamesAt ?? null,
   };
 }
 
@@ -160,6 +172,9 @@ export async function updateSettings(
       | 'discordVerifyKey'
       | 'lastInteractionAt'
       | 'lastInteractionKind'
+      | 'freeGamesRefreshHours'
+      | 'freeGamesRefreshHour'
+      | 'lastFreeGamesAt'
     >
   >,
 ): Promise<AppSettings> {
@@ -175,6 +190,20 @@ export async function updateSettings(
 
   if (typeof clamped.releaseNotifyHour === 'number') {
     clamped.releaseNotifyHour = Math.min(23, Math.max(0, Math.round(clamped.releaseNotifyHour)));
+  }
+
+  if (typeof clamped.freeGamesRefreshHours === 'number') {
+    clamped.freeGamesRefreshHours = Math.min(
+      STEAM_SYNC_MAX_HOURS,
+      Math.max(1, Math.round(clamped.freeGamesRefreshHours)),
+    );
+  }
+
+  if (typeof clamped.freeGamesRefreshHour === 'number') {
+    clamped.freeGamesRefreshHour = Math.min(
+      23,
+      Math.max(0, Math.round(clamped.freeGamesRefreshHour)),
+    );
   }
 
   if (typeof clamped.recapDays === 'number') {

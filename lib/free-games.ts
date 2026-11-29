@@ -1,5 +1,6 @@
 import { getDb } from '../db/index.ts';
 import { freeGamesCache } from '../db/schema.ts';
+import { getSettings, updateSettings } from './settings.ts';
 import { eq, sql } from 'drizzle-orm';
 import { rateLimitedFetch } from './rate-limit.ts';
 
@@ -74,8 +75,9 @@ export interface FreeGamesResult extends FreeGamesPayload {
   stale: boolean;
 }
 
-/** Durée de vie du cache : 10 minutes suffisent (les offres durent des jours). */
-const TTL_MS = 10 * 60_000;
+/** Valeurs par défaut : une fois par jour, à 6 h (réglable dans l'admin). */
+const DEFAULT_REFRESH_HOURS = 24;
+const DEFAULT_REFRESH_HOUR = 6;
 
 /** Mémoire du processus : évite un aller-retour en base à chaque visite. */
 let memo: { at: number; payload: FreeGamesPayload } | null = null;
@@ -625,30 +627,58 @@ async function writeCache(payload: FreeGamesPayload): Promise<void> {
   }
 }
 
+/** Réglages de rafraîchissement (repli sur 24 h / 6 h si la base ne répond pas). */
+export async function freeGamesSchedule(): Promise<{ hours: number; hour: number }> {
+  try {
+    const settings = await getSettings();
+    return {
+      hours: Math.max(1, settings.freeGamesRefreshHours),
+      hour: Math.min(23, Math.max(0, settings.freeGamesRefreshHour)),
+    };
+  } catch {
+    return { hours: DEFAULT_REFRESH_HOURS, hour: DEFAULT_REFRESH_HOUR };
+  }
+}
+
 /**
- * Liste des jeux gratuits, servie depuis le cache quand il est frais.
+ * Interroge les sources et remplace le cache — sans se poser de question.
  *
- * `fresh` = 10 minutes. Au-delà, on réinterroge les sources ; en cas d'échec
- * total, on ressert l'ancienne liste (mieux qu'une page vide) en le signalant.
+ * Utilisé par le rafraîchissement programmé (cron) et par le bouton admin.
+ */
+export async function refreshFreeGames(): Promise<FreeGamesResult> {
+  const payload = await fetchFreeGames();
+  memo = { at: Date.now(), payload };
+  await writeCache(payload);
+  await updateSettings({ lastFreeGamesAt: new Date() }).catch(() => undefined);
+  return { ...payload, cached: false, stale: false };
+}
+
+/**
+ * Liste des jeux gratuits.
+ *
+ * Servie depuis le cache tant qu'il a moins de `freeGamesRefreshHours` (24 h par
+ * défaut) : c'est le cron qui assure le rendez-vous quotidien de 6 h, pas les
+ * visiteurs. Si le cache est périmé (cron en retard, premier lancement), on
+ * rafraîchit ici — et en cas d'échec total on ressert l'ancienne liste, en le
+ * signalant à la page.
  */
 export async function getFreeGames(): Promise<FreeGamesResult> {
+  const { hours } = await freeGamesSchedule();
+  const ttl = hours * 3_600_000;
   const now = Date.now();
 
-  if (memo && now - memo.at < TTL_MS) {
+  if (memo && now - memo.at < ttl) {
     return { ...memo.payload, cached: true, stale: false };
   }
 
   const cached = await readCache();
-  if (cached && now - cached.at < TTL_MS) {
+  if (cached && now - cached.at < ttl) {
     memo = { at: cached.at, payload: cached.payload };
     return { ...cached.payload, cached: true, stale: false };
   }
 
   try {
-    const payload = await fetchFreeGames();
-    memo = { at: now, payload };
-    await writeCache(payload);
-    return { ...payload, cached: false, stale: false };
+    return await refreshFreeGames();
   } catch (err) {
     if (cached) {
       memo = { at: cached.at, payload: cached.payload };
@@ -656,4 +686,78 @@ export async function getFreeGames(): Promise<FreeGamesResult> {
     }
     throw err;
   }
+}
+
+/**
+ * Rafraîchissement PROGRAMMÉ (tâche planifiée).
+ *
+ * Netlify ne sait pas changer un planning à chaud : la fonction se réveille
+ * chaque heure, lit le réglage, et ne travaille que si c'est le moment.
+ *
+ * POURQUOI UN RAISONNEMENT EN JOURS CALENDAIRES (et non en « 24 h depuis le
+ * dernier passage ») : un rafraîchissement manuel depuis l'admin décalerait le
+ * rendez-vous des jours suivants (13 h 30 aujourd'hui → 13 h 30 demain…), et le
+ * réglage « 6 h » ne voudrait plus rien dire. Ici, le relevé du jour compte
+ * pour la journée : le lendemain, la tâche repart à l'heure demandée.
+ */
+export async function runFreeGamesIfDue(
+  now = new Date(),
+): Promise<{ ran: boolean; reason?: string; games?: number }> {
+  const settings = await getSettings();
+  const hours = Math.max(1, settings.freeGamesRefreshHours);
+  const last = settings.lastFreeGamesAt ?? null;
+
+  const parisHour = Number(
+    new Intl.DateTimeFormat('en-GB', {
+      timeZone: 'Europe/Paris',
+      hour: '2-digit',
+      hour12: false,
+    }).format(now),
+  );
+
+  if (hours < 24) {
+    // Fréquence infra-journalière : simple délai depuis le dernier relevé.
+    if (last && now.getTime() - last.getTime() < hours * 3_600_000) {
+      return { ran: false, reason: 'interval' };
+    }
+  } else {
+    const everyDays = Math.max(1, Math.round(hours / 24));
+    if (last) {
+      const elapsedDays = Math.floor(
+        (Date.parse(parisDay(now)) - Date.parse(parisDay(last))) / 86_400_000,
+      );
+      if (elapsedDays < everyDays) return { ran: false, reason: 'interval' };
+    }
+    if (parisHour < settings.freeGamesRefreshHour) {
+      return { ran: false, reason: 'before-hour' };
+    }
+  }
+
+  const result = await refreshFreeGames();
+  return { ran: true, games: result.games.length };
+}
+
+/** Date (AAAA-MM-JJ) à Paris : base des comparaisons « un jour = une journée ». */
+function parisDay(date: Date): string {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Europe/Paris',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(date);
+}
+
+/** État du cache pour l'admin (date du dernier relevé, nombre d'offres). */
+export async function getFreeGamesCacheInfo(): Promise<{
+  fetchedAt: Date;
+  games: number;
+  upcoming: number;
+} | null> {
+  const cached = await readCache();
+  if (!cached) return null;
+  return {
+    fetchedAt: new Date(cached.at),
+    games: cached.payload.games?.length ?? 0,
+    upcoming: cached.payload.upcoming?.length ?? 0,
+  };
 }

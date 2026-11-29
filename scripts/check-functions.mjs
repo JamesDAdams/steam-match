@@ -38,6 +38,7 @@ const FILES = [
   'netlify/functions/recap-cron.ts',
   'netlify/functions/events-sync-cron.ts',
   'netlify/functions/steam-sync-cron.ts',
+  'netlify/functions/free-games-cron.ts',
 ];
 
 let failures = 0;

@@ -80,6 +80,9 @@ interface SteamSettings {
   recapChannelId: string | null;
   recapMessageId: string | null;
   eventAnnounceChannelId: string | null;
+  freeGamesRefreshHours: number;
+  freeGamesRefreshHour: number;
+  lastFreeGamesAt: string | null;
 }
 
 const steamSettings = ref<SteamSettings | null>(null);
@@ -156,6 +159,7 @@ async function loadSteamSettings() {
     recapChannel.value = r.recapChannel ?? null;
     eventAnnounceChannel.value = r.eventAnnounceChannel ?? null;
     if (r.interactions) interactions.value = r.interactions;
+    freeInfo.value = (r as any).freeGames ?? null;
   } catch {
     /* section secondaire : on n'empêche pas l'admin de travailler */
   }
@@ -476,6 +480,65 @@ function steamIntervalLabel(hours: number) {
   if (hours === 48) return 'Tous les 2 jours';
   if (hours === 168) return 'Toutes les semaines';
   return `Toutes les ${hours} heures`;
+}
+
+/* ── Page « Gratuits » (offres Steam / Epic / GOG) ──────────────────── */
+
+const freeSaving = ref(false);
+const freeRunning = ref(false);
+const freeMessage = ref<string | null>(null);
+const freeInfo = ref<{
+  refreshHours: number;
+  refreshHour: number;
+  lastAt: string | null;
+  cache: { fetchedAt: string; games: number; upcoming: number } | null;
+} | null>(null);
+
+/** Libellés de fréquence, communs au récap' et aux jeux gratuits. */
+function everyLabel(hours: number): string {
+  if (hours === 24) return 'Tous les jours';
+  if (hours === 168) return 'Toutes les semaines';
+  if (hours === 48) return 'Tous les 2 jours';
+  return `Toutes les ${hours} h`;
+}
+
+async function saveFreeGames(patch: {
+  freeGamesRefreshHours?: number;
+  freeGamesRefreshHour?: number;
+}) {
+  freeSaving.value = true;
+  freeMessage.value = null;
+  error.value = null;
+  try {
+    const r = await apiPost<{ settings: SteamSettings }>('/api/admin/settings', patch);
+    steamSettings.value = r.settings;
+    freeMessage.value = 'Réglage enregistré.';
+    await loadSteamSettings();
+  } catch (e: any) {
+    error.value = e.message;
+  } finally {
+    freeSaving.value = false;
+  }
+}
+
+async function refreshFreeGamesNow() {
+  freeRunning.value = true;
+  freeMessage.value = null;
+  error.value = null;
+  try {
+    const r = await apiPost<{
+      report: { games: number; upcoming: number; fetchedAt: string };
+    }>('/api/admin/settings', { action: 'run-free-games' });
+    freeMessage.value =
+      `${r.report.games} offre(s) en cours` +
+      (r.report.upcoming ? `, ${r.report.upcoming} à venir` : '') +
+      ' — liste rafraîchie.';
+    await loadSteamSettings();
+  } catch (e: any) {
+    error.value = e.message;
+  } finally {
+    freeRunning.value = false;
+  }
 }
 
 async function load() {
@@ -1174,6 +1237,87 @@ onMounted(load);
           uniquement.
         </template>
       </p>
+    </section>
+
+    <!-- Page « Gratuits » -->
+    <section class="card mb-6">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <h2 class="font-semibold text-fg-strong">Page « Gratuits »</h2>
+        <router-link to="/gratuits" class="text-xs text-gold hover:underline">
+          Voir la page →
+        </router-link>
+      </div>
+      <p class="mt-1 max-w-2xl text-xs text-fg-faint">
+        Les offres (Steam, Epic, GOG) sont mises en cache : inutile d'interroger les boutiques à
+        chaque visite. Le site les relit tout seul à l'heure choisie — par défaut une fois par
+        jour à 6 h. En cas d'échec, l'ancienne liste reste affichée jusqu'au passage suivant.
+      </p>
+
+      <div class="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <div>
+          <label for="free-games-frequency" class="mb-1 block text-xs font-medium text-fg-muted">
+            Fréquence
+          </label>
+          <select
+            id="free-games-frequency"
+            class="input"
+            :disabled="freeSaving || !steamSettings"
+            :value="steamSettings?.freeGamesRefreshHours ?? 24"
+            @change="
+              saveFreeGames({
+                freeGamesRefreshHours: Number(($event.target as HTMLSelectElement).value),
+              })
+            "
+          >
+            <option v-for="h in RECAP_FREQUENCIES" :key="h" :value="h">
+              {{ everyLabel(h) }}
+            </option>
+          </select>
+        </div>
+
+        <div>
+          <label for="free-games-hour" class="mb-1 block text-xs font-medium text-fg-muted">
+            Heure (Paris)
+          </label>
+          <select
+            id="free-games-hour"
+            class="input"
+            :disabled="freeSaving || !steamSettings"
+            :value="steamSettings?.freeGamesRefreshHour ?? 6"
+            @change="
+              saveFreeGames({
+                freeGamesRefreshHour: Number(($event.target as HTMLSelectElement).value),
+              })
+            "
+          >
+            <option v-for="h in HOURS" :key="h" :value="h">
+              {{ String(h).padStart(2, '0') }}:00
+            </option>
+          </select>
+        </div>
+
+        <div class="flex items-end">
+          <button
+            class="btn-ghost text-sm"
+            :disabled="freeRunning"
+            title="Relit tout de suite les offres des trois boutiques (sans attendre l'heure choisie)."
+            @click="refreshFreeGamesNow"
+          >
+            {{ freeRunning ? 'Rafraîchissement…' : 'Rafraîchir maintenant' }}
+          </button>
+        </div>
+      </div>
+
+      <p v-if="freeInfo?.cache" class="mt-3 text-xs text-fg-faint">
+        Dernier relevé : {{ new Date(freeInfo.cache.fetchedAt).toLocaleString('fr-FR') }} —
+        {{ freeInfo.cache.games }} offre(s) en cours<template v-if="freeInfo.cache.upcoming">,
+        {{ freeInfo.cache.upcoming }} à venir</template>.
+      </p>
+      <p v-else class="mt-3 text-xs text-fg-faint">
+        Aucun relevé en cache : la page le remplira à sa première visite.
+      </p>
+
+      <p v-if="freeMessage" class="mt-2 text-xs text-ok">{{ freeMessage }}</p>
     </section>
 
     <!-- Pages du site -->
