@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
-import { apiGet } from '../lib/api';
+import { apiGet, hideBrokenImage, steamHeaderUrl } from '../lib/api';
 
 /**
  * Récap' du groupe — version TEXTE.
@@ -255,9 +255,17 @@ const generatedLabel = computed(() =>
             :href="`https://store.steampowered.com/app/${game.appid}`"
             target="_blank"
             rel="noopener"
-            class="flex items-center gap-2 rounded-md border border-line bg-app-surface px-3 py-2 text-sm transition hover:border-brand/50"
+            class="flex items-center gap-2.5 rounded-md border border-line bg-app-surface px-2 py-1.5 text-sm transition hover:border-brand/50"
           >
-            <span class="h-1.5 w-1.5 shrink-0 rounded-full bg-gold"></span>
+            <!-- La jaquette remplace la puce : on reconnaît un jeu plus vite à
+                 son image qu'à son titre, surtout dans une liste de 15. -->
+            <img
+              :src="game.headerImage || steamHeaderUrl(game.appid)"
+              alt=""
+              class="h-9 w-[68px] shrink-0 rounded object-cover ring-1 ring-line"
+              loading="lazy"
+              @error="hideBrokenImage"
+            />
             <span class="min-w-0 flex-1 truncate text-fg">{{ game.name }}</span>
             <span class="shrink-0 text-[11px] text-fg-faint">
               {{ game.minutes > 0 ? formatMinutes(game.minutes) : 'lancé' }}

@@ -11,6 +11,8 @@
  * un peu archaïque ci-dessous.
  */
 
+import { rateLimitedFetch } from './rate-limit.ts';
+
 const OPENID_LOGIN = 'https://steamcommunity.com/openid/login';
 const OPENID_NS = 'http://specs.openid.net/auth/2.0';
 const API_BASE = 'https://api.steampowered.com';
@@ -266,6 +268,42 @@ export async function getWishlist(steamid: string): Promise<{
   } catch {
     // Endpoint indisponible ou réseau : on n'empêche pas le sync des jeux.
     return { items: [], wishlistVisible: false };
+  }
+}
+
+/* ─────────────────────────── Démo jouable ─────────────────────────── */
+
+/**
+ * L'appid de la démo d'un jeu, s'il y en a une.
+ *
+ * `appdetails` expose un tableau `demos` — la seule façon de savoir qu'un jeu
+ * possède une démo : sa fiche ne l'indique nulle part ailleurs, et la démo a
+ * son propre appid sur le Store.
+ *
+ * Renvoie `null` en cas d'échec (réseau, 429, réponse vide) : l'appelant ne
+ * doit surtout pas en conclure « pas de démo ».
+ */
+export async function getDemoAppid(
+  appid: number,
+): Promise<{ demoAppid: number | null } | null> {
+  const url = `${STORE_BASE}/appdetails?appids=${appid}&l=french&filters=basic,demos`;
+
+  try {
+    const res = await rateLimitedFetch(url, { signal: AbortSignal.timeout(15_000) });
+    if (!res.ok) return null;
+
+    const json = (await res.json()) as Record<
+      string,
+      { success?: boolean; data?: { demos?: { appid?: number }[] } }
+    >;
+
+    const entry = json[String(appid)];
+    if (!entry?.success || !entry.data) return null;
+
+    const demo = Number(entry.data.demos?.[0]?.appid);
+    return { demoAppid: Number.isInteger(demo) && demo > 0 ? demo : null };
+  } catch {
+    return null;
   }
 }
 

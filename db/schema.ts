@@ -378,6 +378,16 @@ export const gameCache = pgTable(
      * Les listes « jeux » ne montrent que ce qui n'est pas marqué.
      */
     isSoftware: boolean('is_software').notNull().default(false),
+    /**
+     * Démo jouable : appid de la démo côté Steam (null = pas de démo).
+     *
+     * Renseigné à la demande, uniquement pour les jeux qui apparaissent dans
+     * les wishlists (la page « Sorties ») : `appdetails` est limité en débit,
+     * inutile de l'interroger pour les 1 200 jeux de la base.
+     */
+    demoAppid: integer('demo_appid'),
+    /** Dernière vérification « y a-t-il une démo ? » (null = jamais vérifié). */
+    demoCheckedAt: timestamp('demo_checked_at', { withTimezone: true }),
     priceUpdatedAt: timestamp('price_updated_at', { withTimezone: true }),
     enrichedAt: timestamp('enriched_at', { withTimezone: true }),
     enrichFailed: boolean('enrich_failed').notNull().default(false),

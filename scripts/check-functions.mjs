@@ -39,6 +39,7 @@ const FILES = [
   'netlify/functions/events-sync-cron.ts',
   'netlify/functions/steam-sync-cron.ts',
   'netlify/functions/free-games-cron.ts',
+  'netlify/functions/demo-cron.ts',
 ];
 
 let failures = 0;

@@ -129,6 +129,8 @@ export interface ReleaseEntry {
   steamCurrency: string | null;
   steamDiscount: number | null;
   ownedBySomeone: boolean;
+  /** Appid de la démo jouable sur Steam (null = pas de démo connue). */
+  demoAppid: number | null;
   /**
    * Qui l'a dans sa wishlist : sert à afficher les avatars des membres sur la
    * carte (vue « tout le serveur »). Vide en vue personnelle.
@@ -167,6 +169,7 @@ export async function getReleaseCalendar(
            c.steam_price,
            c.steam_currency,
            c.steam_discount,
+           c.demo_appid,
            count(DISTINCT w.steamid)::int AS wish_count,
            -- Vue « mes sorties » : « déjà possédé » veut dire PAR MOI ;
            -- vue groupe : par n'importe qui.
@@ -181,7 +184,7 @@ export async function getReleaseCalendar(
       AND c.is_software = false
       AND (${only}::text IS NULL OR w.steamid = ${only})
     GROUP BY c.appid, c.name, c.header_image, c.release_date,
-             c.steam_price, c.steam_currency, c.steam_discount
+             c.steam_price, c.steam_currency, c.steam_discount, c.demo_appid
   `);
 
   const today = new Date();
@@ -215,6 +218,9 @@ export async function getReleaseCalendar(
       steamCurrency: (raw.steam_currency as string) ?? null,
       steamDiscount: raw.steam_discount === null ? null : Number(raw.steam_discount),
       ownedBySomeone: Boolean(raw.owned_by_someone),
+      demoAppid: raw.demo_appid === null || raw.demo_appid === undefined
+        ? null
+        : Number(raw.demo_appid),
       wishers: [],
     };
 

@@ -303,6 +303,10 @@ const statements = [
    )`,
   `CREATE INDEX IF NOT EXISTS sessions_discord_idx ON sessions (discord_id)`,
 
+  // ── Démo jouable (page « Sorties ») ─────────────────────────────────
+  `ALTER TABLE game_cache ADD COLUMN IF NOT EXISTS demo_appid integer`,
+  `ALTER TABLE game_cache ADD COLUMN IF NOT EXISTS demo_checked_at timestamp with time zone`,
+
   // ── Page « Gratuits » : rafraîchissement programmable ───────────────
   `ALTER TABLE app_settings ADD COLUMN IF NOT EXISTS free_games_refresh_hours integer NOT NULL DEFAULT 24`,
   `ALTER TABLE app_settings ADD COLUMN IF NOT EXISTS free_games_refresh_hour integer NOT NULL DEFAULT 6`,

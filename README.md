@@ -14,7 +14,7 @@ Production : <https://lbdg.eu> · dépôt : <https://github.com/JamesDAdams/stea
 |---|---|
 | **Événements** | Rendez-vous du serveur Discord, lus via l'API du bot (public) |
 | **Jeux en commun** | Intersection des ludothèques, filtre par membres / genres / tags (membres) |
-| **Sorties** | Calendrier des sorties attendues, à partir des wishlists ; bascule « mes sorties » / « tout le serveur » |
+| **Sorties** | Calendrier des sorties attendues, à partir des wishlists ; bascule « mes sorties » / « tout le serveur » ; badge **Démo** quand une démo jouable existe |
 | **Gratuits** | Jeux récupérables gratuitement en ce moment sur Steam, Epic et GOG (public) — actualisation automatique, réglable dans l'admin (une fois par jour à 6 h par défaut) |
 | **Récap'** | Chiffres des N derniers jours (page texte, publique en option) + image générée et publiée dans Discord |
 | **Membres** | Annuaire et fiches ; chaque personne choisit ce qui est public |
@@ -52,8 +52,9 @@ Fonctionnement notable :
   la journée, et marteler les boutiques n'apporterait rien.
 - **Cron Netlify** : synchronisation Steam (toutes les heures), publications
   Discord (sorties le matin, récap' à l'heure choisie), synchro GOG/Epic,
-  relecture des événements et de leurs intéressés toutes les 5 minutes, et
-  rafraîchissement des jeux gratuits (6 h par défaut).
+  relecture des événements et de leurs intéressés toutes les 5 minutes,
+  rafraîchissement des jeux gratuits (6 h par défaut) et recherche des démos
+  jouables pour les jeux attendus (toutes les 20 minutes).
 
 ## Stack
 

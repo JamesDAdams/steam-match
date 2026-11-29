@@ -22,6 +22,8 @@ interface Release {
   steamCurrency: string | null;
   steamDiscount: number | null;
   ownedBySomeone: boolean;
+  /** Appid de la démo jouable (null = pas de démo). */
+  demoAppid: number | null;
   /** Membres qui l'attendent (avatars affichés en vue « tout le serveur »). */
   wishers: { discordId: string; name: string; avatarUrl: string | null }[];
 }
@@ -192,6 +194,14 @@ onMounted(load);
                 class="absolute left-2 top-2 rounded bg-black/70 px-2 py-0.5 text-[11px] font-medium text-white"
               >
                 {{ when(e) }}
+              </span>
+              <!-- Démo repérée par `appdetails` (voir lib/demo-worker.ts). -->
+              <span
+                v-if="e.demoAppid"
+                class="absolute right-2 top-2 rounded bg-emerald-500/90 px-2 py-0.5 text-[11px] font-semibold text-black"
+                title="Une démo jouable est disponible sur Steam"
+              >
+                Démo
               </span>
               <span
                 v-if="e.ownedBySomeone"
