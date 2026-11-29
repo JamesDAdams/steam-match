@@ -9,7 +9,7 @@
  * rien du tout quand ils n'exécutent pas le JavaScript.
  *
  * On génère ici, APRÈS le build Vite, un fichier HTML par page publique :
- *   dist/evenements/index.html, dist/gratuits/index.html, …
+ *   dist/evenements.html, dist/gratuits.html, …
  * avec son titre, sa description, son URL canonique, ses balises de partage et
  * un résumé statique du contenu. Netlify sert le fichier statique quand il
  * existe (le fallback SPA ne s'applique qu'aux adresses inconnues), et Vue
@@ -221,9 +221,15 @@ function main() {
     if (page.path === '/') {
       fs.writeFileSync(source, html);
     } else {
-      const dir = path.join(DIST, page.path.replace(/^\//, ''));
-      fs.mkdirSync(dir, { recursive: true });
-      fs.writeFileSync(path.join(dir, 'index.html'), html);
+      /*
+       * Un FICHIER `gratuits.html`, et non `gratuits/index.html`.
+       *
+       * Netlify sert `/gratuits` directement depuis `gratuits.html` (URL
+       * propres), alors qu'un dossier `gratuits/` provoque une redirection 301
+       * vers `/gratuits/` — un aller-retour de plus à chaque visite, et une
+       * adresse différente de celle des liens et du canonical.
+       */
+      fs.writeFileSync(path.join(DIST, `${page.path.replace(/^\//, '')}.html`), html);
     }
     created += 1;
   }
