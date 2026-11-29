@@ -213,6 +213,20 @@ ${urls}
   fs.writeFileSync(path.join(DIST, 'sitemap-index.xml'), index);
 }
 
+/**
+ * Clé IndexNow (Bing, Yandex, Seznam…).
+ *
+ * POURQUOI : Google n'est pas la seule porte d'entrée. IndexNow permet de
+ * prévenir les autres moteurs qu'une URL existe, sans compte ni vérification
+ * de propriété — il suffit d'héberger cette clé en clair à la racine du site.
+ * Bing alimente aussi DuckDuckGo, ce qui double la visibilité.
+ */
+const INDEXNOW_KEY = 'bastion-lbdg-gamers-2026';
+
+function writeIndexNowKey() {
+  fs.writeFileSync(path.join(DIST, `${INDEXNOW_KEY}.txt`), INDEXNOW_KEY);
+}
+
 function writeRobots() {
   // Les pages derrière connexion n'ont rien à faire dans un index : elles
   // n'affichent qu'un formulaire de connexion aux robots.
@@ -226,6 +240,7 @@ Disallow: /api/
 Sitemap: ${SITE}/sitemap.xml
 Sitemap: ${SITE}/sitemap-pages.xml
 Sitemap: ${SITE}/sitemap-index.xml
+IndexNow: ${SITE}/${INDEXNOW_KEY}.txt
 `;
   fs.writeFileSync(path.join(DIST, 'robots.txt'), robots);
 }
@@ -260,6 +275,7 @@ function main() {
 
   writeSitemap();
   writeRobots();
+  writeIndexNowKey();
 
   console.log(`[build-seo] ${created} pages + sitemap.xml + robots.txt`);
 }
