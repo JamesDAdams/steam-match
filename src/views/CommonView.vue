@@ -21,6 +21,8 @@ interface Game {
   totalPlaytime: number;
   minPlaytime: number;
   players: string[];
+  /** Temps de jeu par membre (le détail remplace le total sur la carte). */
+  playerPlaytime?: { name: string; minutes: number }[];
   // Champs présents uniquement en mode wishlist
   wishCount?: number;
   wishers?: string[];
@@ -215,6 +217,7 @@ async function load(opts: { silent?: boolean } = {}) {
       genres: g.genres ?? [],
       tags: g.tags ?? [],
       players: g.players ?? [],
+      playerPlaytime: g.playerPlaytime ?? [],
       totalPlaytime: g.totalPlaytime ?? 0,
     }));
     total.value = data.total ?? 0;
@@ -589,39 +592,43 @@ onUnmounted(stopAutoRefresh);
               </span>
             </div>
 
-            <div class="mt-3 flex items-center justify-between text-xs text-fg-muted">
-              <!-- Le temps de jeu n'a pas de sens pour un jeu seulement souhaité. -->
-              <span v-if="mode !== 'wishlist'" class="flex items-center gap-1">
-                🕐 {{ formatPlaytime(g.totalPlaytime ?? 0) }}
-              </span>
-              <span v-if="mode === 'wishlist'" class="truncate" :title="(g.ownerNames ?? []).join(', ')">
+            <!--
+              Détail PAR MEMBRE : « qui a joué combien ».
+              Un total cumulé ne dit rien (deux joueurs à 40 h ou un seul à
+              80 h, ce n'est pas la même chose), et tronquer les pseudos
+              (« +1 ») cachait justement l'information utile.
+            -->
+            <ul
+              v-if="mode !== 'wishlist' && (g.playerPlaytime ?? []).length"
+              class="mt-3 space-y-0.5 text-xs text-fg-muted"
+            >
+              <li
+                v-for="p in g.playerPlaytime"
+                :key="p.name"
+                class="flex items-baseline justify-between gap-2"
+              >
+                <span class="min-w-0 truncate" :title="p.name">{{ p.name }}</span>
+                <span class="shrink-0 tabular-nums text-fg-faint">
+                  {{ formatPlaytime(p.minutes) }}
+                </span>
+              </li>
+            </ul>
+            <p v-else-if="mode !== 'wishlist'" class="mt-3 text-xs text-fg-faint">
+              Aucun temps de jeu enregistré.
+            </p>
+
+            <div v-if="mode === 'wishlist'" class="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-fg-muted">
+              <span :title="(g.ownerNames ?? []).join(', ')">
                 <template v-if="g.ownerCount">
-                  possédé par {{ (g.ownerNames ?? []).slice(0, 2).join(', ') }}<template v-if="(g.ownerCount ?? 0) > 2"> +{{ (g.ownerCount ?? 0) - 2 }}</template>
+                  possédé par {{ (g.ownerNames ?? []).join(', ') }}
                 </template>
                 <template v-else>personne ne l'a encore</template>
               </span>
-              <span
-                v-if="mode === 'wishlist' && g.steamPrice"
-                class="text-fg-muted"
-                title="Prix officiel Steam"
-              >
+              <span v-if="g.steamPrice" class="text-fg-muted" title="Prix officiel Steam">
                 Steam {{ formatPrice(g.steamPrice, g.steamCurrency ?? 'EUR') }}
               </span>
-              <span
-                v-if="mode === 'wishlist' && g.cheapestPrice"
-                class="text-gold"
-                :title="g.cheapestStore ?? undefined"
-              >
+              <span v-if="g.cheapestPrice" class="text-gold" :title="g.cheapestStore ?? undefined">
                 clé dès {{ formatPrice(g.cheapestPrice, g.cheapestCurrency ?? 'EUR') }}
-              </span>
-              <span
-                v-if="mode !== 'wishlist'"
-                class="truncate"
-                :title="(g.players ?? []).join(', ')"
-              >
-                {{ (g.players ?? []).slice(0, 2).join(', ') }}<template v-if="(g.players ?? []).length > 2">
-                  +{{ (g.players ?? []).length - 2 }}</template
-                >
               </span>
             </div>
           </div>

@@ -61,7 +61,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
              count(DISTINCT og.steamid)::int AS owners,
              sum(og.playtime_forever)::int AS total_playtime,
              min(og.playtime_forever)::int AS min_playtime,
-             array_agg(DISTINCT og.steamid) AS steamids
+             array_agg(DISTINCT og.steamid) AS steamids,
+             -- Temps de jeu de CHAQUE membre : la carte affiche « qui a joué
+             -- combien », pas un total cumulé qui ne veut rien dire.
+             json_agg(
+               json_build_object('steamid', og.steamid, 'minutes', og.playtime_forever)
+             ) AS playtime_by_owner
       FROM owned_games og
       ${memberClause}
       GROUP BY og.appid
@@ -124,6 +129,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         players: (r.steamids ?? []).map(
           (s: string) => nameById.get(s) ?? `Joueur ${s.slice(-4)}`,
         ),
+        /** Une entrée par membre, triée du plus gros joueur au plus petit. */
+        playerPlaytime: asPlaytimeList(r.playtime_by_owner).map((entry) => ({
+          name: nameById.get(entry.steamid) ?? `Joueur ${entry.steamid.slice(-4)}`,
+          minutes: entry.minutes,
+        })),
       };
     });
 
@@ -163,6 +173,33 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   } catch (err: any) {
     console.error('[common]', err);
     return res.status(500).json({ error: err.message });
+  }
+}
+
+/**
+ * `json_agg` revient déjà décodé par le driver Neon ; on tolère quand même la
+ * forme texte selon les versions, et on nettoie les valeurs nulles.
+ */
+function asPlaytimeList(
+  raw: unknown,
+): { steamid: string; minutes: number }[] {
+  const parsed = typeof raw === 'string' ? safelyParse(raw) : raw;
+  const list = Array.isArray(parsed) ? parsed : [];
+
+  return list
+    .map((entry: any) => ({
+      steamid: String(entry?.steamid ?? ''),
+      minutes: Math.max(0, Number(entry?.minutes ?? 0)),
+    }))
+    .filter((e) => e.steamid)
+    .sort((a, b) => b.minutes - a.minutes || a.steamid.localeCompare(b.steamid));
+}
+
+function safelyParse(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return [];
   }
 }
 
