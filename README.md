@@ -29,6 +29,11 @@ Fonctionnement notable :
   voir `src/lib/library.ts`.
 - **Temps de jeu** : Steam fait foi ; Epic complète quand Steam n'a rien ; GOG
   n'expose pas d'heures. Les comptes « famille » sont exclus des totaux du récap'.
+  Attention : `GetOwnedGames` ne liste **que** les jeux possédés — un jeu
+  emprunté à une bibliothèque familiale n'y figure jamais. C'est
+  `GetRecentlyPlayedGames` qui le révèle, avec le temps de jeu du joueur
+  (table `recent_playtime`) ; sans lui, une soirée sur un jeu partagé restait
+  invisible du récap'.
 - **Visibilité** : la page Récap' et la page Sorties peuvent être publiques
   (réglages admin). Un visiteur non connecté voit des chiffres et un nombre de
   membres, **jamais** les pseudos Steam ni Discord.
