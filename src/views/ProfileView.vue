@@ -1927,19 +1927,22 @@ onUnmounted(() => {
           <div class="min-w-0 flex-1">
             <div class="flex flex-wrap items-baseline gap-2">
               <p class="truncate text-sm font-medium text-fg-strong">{{ g.name }}</p>
+              <!-- « Compte secondaire » passe AVANT « Famille » : un jeu
+                   acheté sur le second compte du membre lui appartient, même
+                   s'il est aussi partagé par la famille. -->
               <span
-                v-if="g.source === 'family'"
-                class="badge bg-ok-soft text-ok"
-                title="Provient de la bibliothèque d’un compte famille (Steam Families)"
-              >
-                Famille
-              </span>
-              <span
-                v-else-if="g.source === 'secondary'"
+                v-if="g.source === 'secondary'"
                 class="badge bg-app-surface2 text-fg-muted"
                 title="Provient de ton compte Steam secondaire"
               >
                 Compte secondaire
+              </span>
+              <span
+                v-else-if="g.source === 'family'"
+                class="badge bg-ok-soft text-ok"
+                title="Provient de la bibliothèque d’un compte famille (Steam Families)"
+              >
+                Famille
               </span>
               <span v-if="g.playtime2Weeks > 0" class="badge bg-ok-soft text-ok">
                 récent

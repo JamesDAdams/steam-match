@@ -392,19 +392,22 @@ watch(discordId, load);
             <div class="min-w-0 flex-1">
               <div class="flex flex-wrap items-baseline gap-2">
                 <p class="truncate text-sm font-medium text-fg-strong">{{ g.name }}</p>
+                <!-- Priorité au compte secondaire : un jeu acheté par le
+                     membre lui appartient, même s'il est aussi dans la
+                     bibliothèque familiale. -->
                 <span
-                  v-if="g.source === 'family'"
-                  class="badge bg-ok-soft text-ok"
-                  title="Provient de la bibliothèque d’un compte famille (Steam Families)"
-                >
-                  Famille
-                </span>
-                <span
-                  v-else-if="g.source === 'secondary'"
+                  v-if="g.source === 'secondary'"
                   class="badge bg-app-surface2 text-fg-muted"
                   title="Provient d’un compte Steam secondaire"
                 >
                   Compte secondaire
+                </span>
+                <span
+                  v-else-if="g.source === 'family'"
+                  class="badge bg-ok-soft text-ok"
+                  title="Provient de la bibliothèque d’un compte famille (Steam Families)"
+                >
+                  Famille
                 </span>
                 <span v-if="showMinutes && g.playtime2Weeks > 0" class="badge bg-ok-soft text-ok">
                   récent

@@ -34,6 +34,13 @@ Fonctionnement notable :
   `GetRecentlyPlayedGames` qui le révèle, avec le temps de jeu du joueur
   (table `recent_playtime`) ; sans lui, une soirée sur un jeu partagé restait
   invisible du récap'.
+- **Origine d'un jeu** : un même jeu peut venir de plusieurs comptes liés. La
+  ligne garde l'origine la plus fiable, dans l'ordre `owned` > `secondary` >
+  `family` (`lib/steam-library.ts`, `absorbLibrary`). Sans cette hiérarchie,
+  l'import d'un compte famille écrasait le jeu du compte secondaire — et ses
+  heures avec : un jeu acheté sur le second compte s'affichait « 0 h » et
+  étiqueté « Famille ». Seules les heures d'un compte famille sont ignorées,
+  parce qu'elles appartiennent à quelqu'un d'autre.
 - **Visibilité** : la page Récap' et la page Sorties peuvent être publiques
   (réglages admin). Un visiteur non connecté voit des chiffres et un nombre de
   membres, **jamais** les pseudos Steam ni Discord.

@@ -177,6 +177,23 @@ export async function absorbLibrary(
 
   const valid = games.filter((g) => Number.isInteger(g.appid) && g.appid > 0);
 
+  // Hiérarchie des origines, de la plus fiable à la moins fiable :
+  //   'owned' (3) > 'secondary' (2) > 'family' (1).
+  //
+  // POURQUOI : le même jeu peut venir de plusieurs comptes à la fois. Un jeu
+  // acheté sur le compte SECONDAIRE du membre est aussi souvent présent dans
+  // la bibliothèque familiale — et l'import famille, qui arrive après, écrasait
+  // alors la ligne : origine « famille » et temps de jeu remis à 0, parce que
+  // les heures d'un compte famille ne sont pas les nôtres. Résultat visible :
+  // PEAK affiché « 0 h » et étiqueté « Famille » alors que le joueur y avait
+  // passé 97 h sur son second compte.
+  //
+  // On ne remplace donc une ligne que si l'origine entrante est au moins aussi
+  // fiable : famille → secondaire monte, secondaire → famille ne fait rien.
+  const existingRank = sql`CASE owned_games.source WHEN 'owned' THEN 3 WHEN 'secondary' THEN 2 ELSE 1 END`;
+  const incomingRank = sql`CASE excluded.source WHEN 'owned' THEN 3 WHEN 'secondary' THEN 2 ELSE 1 END`;
+  const keepExisting = sql`${existingRank} > ${incomingRank}`;
+
   for (let i = 0; i < valid.length; i += BATCH) {
     const slice = valid.slice(i, i + BATCH);
     await db
@@ -199,14 +216,13 @@ export async function absorbLibrary(
       .onConflictDoUpdate({
         target: [ownedGames.steamid, ownedGames.appid],
         set: {
-          // IMPORTANT : un jeu possédé garde SON temps de jeu. Sans ce CASE,
-          // l'import d'un compte famille écrasait les heures du compte
-          // principal avec 0 (Dead by Daylight : 2273 h → 0 h).
-          playtimeForever: sql`CASE WHEN owned_games.source = 'owned' THEN owned_games.playtime_forever ELSE excluded.playtime_forever END`,
-          playtime2Weeks: sql`CASE WHEN owned_games.source = 'owned' THEN owned_games.playtime_2weeks ELSE excluded.playtime_2weeks END`,
-          // Un jeu réellement possédé le reste : on ne le dégrade pas.
-          source: sql`CASE WHEN owned_games.source = 'owned' THEN 'owned' ELSE excluded.source END`,
-          sourceSteamid: sql`CASE WHEN owned_games.source = 'owned' THEN NULL ELSE excluded.source_steamid END`,
+          // La ligne la plus fiable gagne (voir `keepExisting` plus haut) :
+          // un jeu possédé garde son temps de jeu, un jeu du compte
+          // secondaire garde ses heures face à l'import famille.
+          playtimeForever: sql`CASE WHEN ${keepExisting} THEN owned_games.playtime_forever ELSE excluded.playtime_forever END`,
+          playtime2Weeks: sql`CASE WHEN ${keepExisting} THEN owned_games.playtime_2weeks ELSE excluded.playtime_2weeks END`,
+          source: sql`CASE WHEN ${keepExisting} THEN owned_games.source ELSE excluded.source END`,
+          sourceSteamid: sql`CASE WHEN ${keepExisting} THEN owned_games.source_steamid ELSE excluded.source_steamid END`,
           // Le dernier lancement se cumule : GREATEST ignore les NULL.
           lastPlayedAt: sql`GREATEST(owned_games.last_played_at, excluded.last_played_at)`,
           updatedAt: now,
