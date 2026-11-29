@@ -346,7 +346,7 @@ onMounted(() => loadMe());
 
           <span class="chip mx-auto mb-5 !border-gold/40 !text-gold">
             <span class="mr-1.5 inline-block h-1.5 w-1.5 rounded-full bg-ok"></span>
-            Communauté PC · 18 ans et plus
+            Communauté Discord gaming 18+ · PC
           </span>
 
           <h1 class="mx-auto max-w-3xl font-display text-4xl font-bold leading-tight text-fg-strong sm:text-6xl">
@@ -357,10 +357,10 @@ onMounted(() => loadMe());
           </h1>
 
           <p class="mx-auto mt-5 max-w-2xl text-base text-fg-muted sm:text-lg">
-            Le Bastion des Gamers est une communauté <strong class="text-fg">PC</strong>,
-            réservée aux <strong class="text-fg">majeurs de 18 ans et plus</strong>. On y
-            rassemble nos ludothèques Steam pour trouver les jeux qu'on a vraiment en
-            commun — et surtout celui auquel on va jouer ensemble ce soir.
+            Le Bastion des Gamers est un <strong class="text-fg">serveur Discord gaming
+            adulte</strong>, réservé aux <strong class="text-fg">majeurs de 18 ans et plus</strong>
+            sur PC. On y rassemble nos ludothèques Steam pour trouver les jeux qu'on a
+            vraiment en commun — et surtout celui auquel on va jouer ensemble ce soir.
           </p>
 
           <p class="mx-auto mt-3 max-w-2xl text-sm text-fg-muted">
