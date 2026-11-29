@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue';
 import { useRoute } from 'vue-router';
-import { useAuth } from '../lib/auth';
+import { loadMe, useAuth } from '../lib/auth';
 import { apiPost } from '../lib/api';
 
 const route = useRoute();
@@ -107,7 +107,9 @@ async function sync() {
   }
 }
 
-onMounted(refresh);
+// `loadMe()` et non `refresh()` : App.vue charge déjà l'état au démarrage,
+// forcer ici une seconde requête /api/me doublait le coût de la page d'accueil.
+onMounted(() => loadMe());
 </script>
 
 <template>
