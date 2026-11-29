@@ -681,6 +681,34 @@ export const externalGames = pgTable(
 );
 
 /**
+ * Jeux lancés ces deux dernières semaines, par compte Steam.
+ *
+ * POURQUOI UNE TABLE À PART : `owned_games` ne contient que les jeux possédés
+ * (ou vus dans une bibliothèque familiale, avec un temps de jeu remis à zéro
+ * puisqu'il appartient à quelqu'un d'autre). Or Steam sait dire, compte par
+ * compte, ce qui a été joué récemment — y compris les jeux EMPRUNTÉS à une
+ * bibliothèque familiale, qui n'apparaissent jamais dans GetOwnedGames. C'est
+ * la seule source qui permette de créditer le bon joueur.
+ */
+export const recentPlaytime = pgTable(
+  'recent_playtime',
+  {
+    /** Compte Steam qui a réellement joué. */
+    steamid: text('steamid').notNull(),
+    appid: integer('appid').notNull(),
+    /** Minutes jouées sur les 14 derniers jours. */
+    minutes2Weeks: integer('minutes_2weeks').notNull().default(0),
+    /** Cumul du compte sur ce jeu (peut dépasser les 14 jours). */
+    minutesForever: integer('minutes_forever').notNull().default(0),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => ({
+    pk: primaryKey({ columns: [t.steamid, t.appid] }),
+    byApp: index('recent_playtime_app_idx').on(t.appid),
+  }),
+);
+
+/**
  * Cache des jeux gratuits (page « Gratuits »).
  *
  * Les sources (Epic, Steam, GamerPower, CheapShark) sont interrogées au mieux

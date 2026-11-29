@@ -1,5 +1,5 @@
 import { getDb } from '../db/index.ts';
-import { recapImages, gameCache } from '../db/schema.ts';
+import { recapImages, gameCache, recentPlaytime } from '../db/schema.ts';
 import { eq, inArray, sql } from 'drizzle-orm';
 import { getSettings, updateSettings } from './settings.ts';
 import { createHmac } from 'node:crypto';
@@ -218,45 +218,109 @@ export async function getRecapStats(daysInput?: number): Promise<RecapStats> {
     ? Math.max(1, Math.min(days, daysBetween(maxDay(historyStart, windowStart), windowEnd) + 1))
     : 0;
 
-  // Historique trop court (début de mise en service) : mesurer 2 jours sur une
-  // fenêtre de 7 donnerait une image quasi vide. On préfère extrapoler les 14
-  // jours de Steam — et l'image l'affiche clairement.
-  const measured =
-    snapshots.length > 0 && coverageDays >= Math.max(2, Math.ceil(days * 0.6));
+  /**
+   * RÉPARTITION DES MINUTES, MIXTE.
+   *
+   * Avant, le mode était global : soit tout mesuré, soit tout estimé. Un seul
+   * compte relié depuis la veille (ou un jeu partagé en famille) suffisait à
+   * faire basculer tout le récap' en « estimation », où les jeux sans
+   * `playtime_2weeks` disparaissaient purement et simplement.
+   *
+   * Désormais, on décide PAR COMPTE ET PAR JEU :
+   *   1. un relevé quotidien donne un écart > 0 → c'est la vérité, on la garde ;
+   *   2. sinon, si le compte est suivi depuis le début de la fenêtre, un écart
+   *      nul veut dire « pas joué » → rien à ajouter ;
+   *   3. sinon (compte relié récemment, jeu emprunté à une bibliothèque
+   *      familiale donc absent de GetOwnedGames), on extrapole les 14 jours de
+   *      Steam — c'est une estimation, et l'image le dit.
+   */
+  // Premier jour CONNU de chaque compte, sans restriction de fenêtre : un
+  // compte suivi depuis avant la fenêtre n'a pas besoin d'estimation, même si
+  // son relevé le plus proche tombe après le début de celle-ci.
+  const firstDayRaw = (await db.execute(sql`
+    SELECT steamid, MIN(day)::text AS first_day FROM playtime_daily GROUP BY steamid
+  `)) as unknown as { rows?: { steamid: string; first_day: string }[] };
 
-  if (measured) {
-    const pairs = aggregateSnapshots(snapshots);
-    for (const [key, agg] of pairs) {
-      const [steamid, appidRaw] = key.split('|');
-      const appid = Number(appidRaw);
-      const account = accounts.get(steamid);
-      if (!account) continue;
+  const firstDayByAccount = new Map<string, string>();
+  for (const row of firstDayRaw.rows ?? []) {
+    if (row.steamid && row.first_day) firstDayByAccount.set(String(row.steamid), row.first_day);
+  }
 
-      const delta = agg.lastMax - agg.firstMin;
-      if (delta <= 0) continue;
+  /** Le compte est-il suivi depuis le premier jour de la fenêtre ? */
+  const coveredFromStart = (steamid: string): boolean => {
+    const first = firstDayByAccount.get(steamid);
+    return Boolean(first && first <= windowStart);
+  };
 
-      const bump = bumpFor(appMap, appid);
-      bump.minutesByMember.set(
-        account.discordId,
-        (bump.minutesByMember.get(account.discordId) ?? 0) + delta,
-      );
-    }
-  } else {
-    // Historique absent : on extrapole les 14 jours de Steam sur la fenêtre.
-    const factor = days / 14;
-    for (const row of ownedRows) {
-      const p2w = Number(row.p2w ?? 0);
-      if (p2w <= 0) continue;
-      const account = accounts.get(String(row.owner_steamid));
-      if (!account) continue;
+  const factor = days / 14;
+  let usedEstimate = false;
 
-      const minutes = Math.max(1, Math.round(p2w * factor));
-      const bump = bumpFor(appMap, Number(row.appid));
-      bump.minutesByMember.set(
-        account.discordId,
-        (bump.minutesByMember.get(account.discordId) ?? 0) + minutes,
-      );
-    }
+  const addMinutes = (discordId: string, appid: number, minutes: number) => {
+    const bump = bumpFor(appMap, appid);
+    bump.minutesByMember.set(
+      discordId,
+      (bump.minutesByMember.get(discordId) ?? 0) + minutes,
+    );
+  };
+
+  // 1. Mesures exactes (relevés quotidiens).
+  const measuredPairs = new Set<string>();
+  for (const [key, agg] of aggregateSnapshots(snapshots)) {
+    const [steamid, appidRaw] = key.split('|');
+    const account = accounts.get(steamid);
+    if (!account) continue;
+
+    const delta = agg.lastMax - agg.firstMin;
+    if (delta <= 0) continue;
+
+    measuredPairs.add(key);
+    addMinutes(account.discordId, Number(appidRaw), delta);
+  }
+
+  // 2. Jeux récents (14 jours) : les seuls à voir les jeux partagés en famille.
+  const recentRows = await db
+    .select({
+      steamid: recentPlaytime.steamid,
+      appid: recentPlaytime.appid,
+      p2w: recentPlaytime.minutes2Weeks,
+    })
+    .from(recentPlaytime);
+
+  const recentPairs = new Set<string>();
+  for (const row of recentRows) {
+    const steamid = String(row.steamid);
+    const appid = Number(row.appid);
+    const account = accounts.get(steamid);
+    if (!account) continue;
+
+    const p2w = Number(row.p2w ?? 0);
+    if (p2w <= 0) continue;
+    recentPairs.add(`${steamid}|${appid}`);
+
+    // Déjà mesuré sur la fenêtre : l'écart réel est plus juste que l'estimation.
+    if (measuredPairs.has(`${steamid}|${appid}`)) continue;
+    // Suivi depuis le début : un écart nul signifie vraiment « pas joué ».
+    if (coveredFromStart(steamid)) continue;
+
+    addMinutes(account.discordId, appid, Math.max(1, Math.round(p2w * factor)));
+    usedEstimate = true;
+  }
+
+  // 3. Repli pour les données antérieures à la table `recent_playtime`.
+  for (const row of ownedRows) {
+    const steamid = String(row.owner_steamid);
+    const appid = Number(row.appid);
+    const account = accounts.get(steamid);
+    if (!account) continue;
+
+    const p2w = Number(row.p2w ?? 0);
+    if (p2w <= 0) continue;
+    if (measuredPairs.has(`${steamid}|${appid}`)) continue;
+    if (recentPairs.has(`${steamid}|${appid}`)) continue;
+    if (coveredFromStart(steamid)) continue;
+
+    addMinutes(account.discordId, appid, Math.max(1, Math.round(p2w * factor)));
+    usedEstimate = true;
   }
 
   // Lancements : valables dans les deux modes (rtime_last_played est exact).
@@ -335,7 +399,8 @@ export async function getRecapStats(daysInput?: number): Promise<RecapStats> {
 
   return {
     days,
-    mode: measured ? 'measured' : 'estimated',
+    // « measured » seulement si AUCUNE minute affichée n'est extrapolée.
+    mode: usedEstimate ? 'estimated' : 'measured',
     windowStart,
     windowEnd,
     coverageDays,

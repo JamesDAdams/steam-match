@@ -6,9 +6,10 @@ import {
   enrichQueue,
   wishlistItems,
   playtimeDaily,
+  recentPlaytime,
 } from '../db/schema.ts';
 import { and, eq, sql } from 'drizzle-orm';
-import { getOwnedGames, getPlayerSummaries, getWishlist } from './steam.ts';
+import { getOwnedGames, getPlayerSummaries, getRecentlyPlayed, getWishlist } from './steam.ts';
 import { todayInParis } from './dates.ts';
 
 /**
@@ -121,6 +122,14 @@ export async function syncOwnedLibrary(
   // Relevé du cumul : c'est ce qui permettra de mesurer « joué ces N jours ».
   await recordPlaytimeSnapshots(steamid, valid);
 
+  // Jeux récents : seule source pour les jeux partagés en famille, absents de
+  // GetOwnedGames. Un échec ici ne doit pas faire échouer la synchronisation.
+  await getRecentlyPlayed(steamid)
+    .then((recent) => recordRecentPlaytime(steamid, recent))
+    .catch((err) => {
+      console.warn('[sync] jeux récents indisponibles', steamid, err?.message);
+    });
+
   await db
     .update(users)
     .set({ profileVisible, gamesVisible, lastSyncAt: now, lastSyncError: null })
@@ -211,6 +220,11 @@ export async function absorbLibrary(
   // quelqu'un d'autre, on ne l'enregistre donc pas dans l'historique.
   if (kind === 'secondary') {
     await recordPlaytimeSnapshots(linkSteamid, valid);
+    await getRecentlyPlayed(linkSteamid)
+      .then((recent) => recordRecentPlaytime(linkSteamid, recent))
+      .catch((err) => {
+        console.warn('[sync] jeux récents indisponibles', linkSteamid, err?.message);
+      });
   }
 
   // Wishlist : uniquement celle d'un compte SECONDAIRE. Celle d'un compte
@@ -344,6 +358,57 @@ function lastPlayedOf(g: { rtime_last_played?: number }): Date | null {
 
 /** Taille des lots : 500 jeux tiennent dans une requête, 5000 non. */
 const SNAPSHOT_BATCH = 120;
+
+/**
+ * Enregistre les jeux lancés ces deux dernières semaines (temps de jeu réel).
+ *
+ * Ce que GetOwnedGames ne dit pas : un jeu EMPRUNTÉ à une bibliothèque
+ * familiale n'y figure pas, alors qu'il apparaît dans « jeux récents » avec le
+ * temps de jeu du joueur. C'est donc la seule façon de créditer la bonne
+ * personne — et de faire remonter le jeu dans « Jeux en commun » et le récap'.
+ *
+ * On en profite pour relever le cumul du jour : la mesure par différence
+ * (lib/recap.ts) devient exacte dès le lendemain, même pour ces jeux partagés.
+ */
+export async function recordRecentPlaytime(
+  steamid: string,
+  games: { appid: number; playtime_forever?: number; playtime_2weeks?: number }[],
+): Promise<void> {
+  const valid = games.filter((g) => Number.isInteger(g.appid) && g.appid > 0);
+  if (valid.length === 0) return;
+
+  const db = getDb();
+  const now = new Date();
+
+  for (let i = 0; i < valid.length; i += BATCH) {
+    const slice = valid.slice(i, i + BATCH);
+    await db
+      .insert(recentPlaytime)
+      .values(
+        slice.map((g) => ({
+          steamid,
+          appid: g.appid,
+          minutes2Weeks: Math.max(0, g.playtime_2weeks ?? 0),
+          minutesForever: Math.max(0, g.playtime_forever ?? 0),
+          updatedAt: now,
+        })),
+      )
+      .onConflictDoUpdate({
+        target: [recentPlaytime.steamid, recentPlaytime.appid],
+        set: {
+          minutes2Weeks: sql`excluded.minutes_2weeks`,
+          minutesForever: sql`excluded.minutes_forever`,
+          updatedAt: now,
+        },
+      });
+  }
+
+  await recordPlaytimeSnapshots(steamid, valid);
+
+  // Un jeu qui n'est plus « récent » depuis un mois n'a plus rien à dire au
+  // récap' (fenêtre maximale : 30 jours).
+  await db.execute(sql`DELETE FROM recent_playtime WHERE updated_at < now() - interval '30 days'`);
+}
 
 /**
  * Relève le cumul de temps de jeu du jour pour un compte Steam.

@@ -182,6 +182,46 @@ export async function getOwnedGames(steamid: string): Promise<{
   return { games, gamesVisible };
 }
 
+/* ──────────────────────── Jeux récents ───────────────────────── */
+
+export interface RecentGameRaw {
+  appid: number;
+  name?: string;
+  /** Temps de jeu des 14 derniers jours (minutes). */
+  playtime_2weeks?: number;
+  /** Cumul depuis toujours, pour CE compte (minutes). */
+  playtime_forever?: number;
+}
+
+/**
+ * GetRecentlyPlayedGames — les jeux lancés ces deux dernières semaines.
+ *
+ * POURQUOI CE SECOND APPEL, ALORS QUE GetOwnedGames EXISTE :
+ * GetOwnedGames ne liste que les jeux POSSÉDÉS. Un jeu emprunté à la
+ * bibliothèque familiale n'y figure jamais — mais il apparaît ici dès qu'on y a
+ * joué, avec le temps de jeu du joueur. Sans cet appel, une soirée sur un jeu
+ * partagé restait invisible dans « Jeux en commun » et dans le récap' (cas
+ * vécu : RV There Yet?, joué à deux, absent du récap').
+ *
+ * Les profils privés renvoient une liste vide : ce n'est pas une erreur.
+ */
+export async function getRecentlyPlayed(steamid: string): Promise<RecentGameRaw[]> {
+  const params = new URLSearchParams({
+    key: requireKey(),
+    steamid,
+    format: 'json',
+    count: '100',
+  });
+
+  const res = await fetch(`${API_BASE}/IPlayerService/GetRecentlyPlayedGames/v1/?${params}`);
+  if (!res.ok) throw new Error(`GetRecentlyPlayedGames a échoué : HTTP ${res.status}`);
+
+  const data = (await res.json()) as { response?: { games?: RecentGameRaw[] } };
+  return (data.response?.games ?? []).filter(
+    (g) => Number.isInteger(g.appid) && g.appid > 0,
+  );
+}
+
 /* ─────────────────────────── Wishlist ─────────────────────────── */
 
 export interface WishlistEntry {

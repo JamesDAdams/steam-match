@@ -303,6 +303,19 @@ const statements = [
    )`,
   `CREATE INDEX IF NOT EXISTS sessions_discord_idx ON sessions (discord_id)`,
 
+  // ── Jeux récents (temps de jeu réel, jeux partagés compris) ────────
+  // GetOwnedGames ignore les jeux empruntés à une bibliothèque familiale ;
+  // GetRecentlyPlayedGames les donne, avec le temps de jeu du joueur.
+  `CREATE TABLE IF NOT EXISTS recent_playtime (
+     steamid         text NOT NULL,
+     appid           integer NOT NULL,
+     minutes_2weeks  integer NOT NULL DEFAULT 0,
+     minutes_forever integer NOT NULL DEFAULT 0,
+     updated_at      timestamp with time zone NOT NULL DEFAULT now(),
+     PRIMARY KEY (steamid, appid)
+   )`,
+  `CREATE INDEX IF NOT EXISTS recent_playtime_app_idx ON recent_playtime (appid)`,
+
   // ── Cache des jeux gratuits (page « Gratuits ») ────────────────────
   // Une seule ligne ('default') : la liste agrégée des offres en cours, pour
   // ne pas interroger Epic / Steam / GamerPower à chaque visite.
