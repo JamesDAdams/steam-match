@@ -189,6 +189,28 @@ ${urls}
 </urlset>
 `;
   fs.writeFileSync(path.join(DIST, 'sitemap.xml'), xml);
+
+  /*
+   * SECONDE ADRESSE, MÊME CONTENU.
+   *
+   * Search Console garde parfois une ligne de sitemap en échec pour toujours
+   * (première lecture faite avant la mise en ligne du fichier). Une adresse
+   * jamais tentée repart d'un état vierge : c'est le moyen le plus rapide de
+   * sortir de cette impasse, sans rien changer au site.
+   */
+  fs.writeFileSync(path.join(DIST, 'sitemap-pages.xml'), xml);
+
+  // L'index ne référence QUE l'adresse fraîche : inutile de faire relire par
+  // Google l'URL dont la ligne Search Console est bloquée en échec.
+  const index = `<?xml version="1.0" encoding="UTF-8"?>
+<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <sitemap>
+    <loc>${SITE}/sitemap-pages.xml</loc>
+    <lastmod>${today}</lastmod>
+  </sitemap>
+</sitemapindex>
+`;
+  fs.writeFileSync(path.join(DIST, 'sitemap-index.xml'), index);
 }
 
 function writeRobots() {
@@ -202,6 +224,8 @@ Disallow: /commun
 Disallow: /api/
 
 Sitemap: ${SITE}/sitemap.xml
+Sitemap: ${SITE}/sitemap-pages.xml
+Sitemap: ${SITE}/sitemap-index.xml
 `;
   fs.writeFileSync(path.join(DIST, 'robots.txt'), robots);
 }
