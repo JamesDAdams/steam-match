@@ -54,6 +54,21 @@ function contentBlock(page) {
     .map((p) => `        <p>${escapeHtml(p)}</p>`)
     .join('\n');
 
+  // La FAQ de la page d'accueil : les moteurs qui n'exécutent pas le
+  // JavaScript la lisent ici, et le texte reste 100 % visible côté client.
+  const faq = Array.isArray(page.faq) && page.faq.length
+    ? `
+        <h2 style="font-size: 1.25rem; margin: 2rem 0 0.75rem">Questions fréquentes</h2>
+        <dl>
+${page.faq
+  .map(
+    (item) => `          <dt style="margin-top: 0.75rem"><strong>${escapeHtml(item.q)}</strong></dt>
+          <dd style="margin-left: 0">${escapeHtml(item.a)}</dd>`,
+  )
+  .join('\n')}
+        </dl>`
+    : '';
+
   const links = NAV.map(
     (l) => `<a href="${l.href}" style="color: var(--brand, #6d4aff)">${l.label}</a>`,
   ).join(' · ');
@@ -72,7 +87,7 @@ function contentBlock(page) {
         "
       >
         <h1 style="font-size: 1.75rem; margin-bottom: 1rem; color: var(--text-strong, #000)">${escapeHtml(page.h1)}</h1>
-${paragraphs}
+${paragraphs}${faq}
         <p style="margin-top: 1.5rem">${links}</p>
         <p style="margin-top: 2rem">
           <a href="/api/auth/discord" style="color: #ffffff; background: var(--brand, #6d4aff); padding: 0.6rem 1.1rem; border-radius: 0.5rem; text-decoration: none; display: inline-block">

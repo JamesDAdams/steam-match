@@ -7,6 +7,24 @@
     "paragraphs": [
       "Le Bastion des Gamers est une communauté Discord gaming adulte (18 ans et plus), réservée aux joueurs PC. On y organise des soirées jeu et des événements, et le site croise les bibliothèques Steam des membres pour trouver le jeu qui plaira à tout le monde.",
       "Au programme : les événements du serveur, les jeux possédés en commun, le calendrier des sorties attendues, les jeux gratuits du moment sur Steam, Epic et GOG, et les chaînes Twitch de la communauté."
+    ],
+    "faq": [
+      {
+        "q": "C'est quoi, le Bastion des Gamers ?",
+        "a": "Un serveur Discord gaming 18+ réservé aux joueurs PC : on y organise des soirées jeu, on partage nos bibliothèques Steam et on trouve ensemble à quoi jouer."
+      },
+      {
+        "q": "Faut-il être majeur ?",
+        "a": "Oui. La communauté est réservée aux adultes de 18 ans et plus — c'est un Discord gaming mature, avec un langage correct et aucune place pour le drama."
+      },
+      {
+        "q": "Quels jeux sont joués ?",
+        "a": "Surtout du co-op sur PC : survie, aventure, horreur, gestion. Le site croise les ludothèques pour proposer ce que tout le monde possède déjà."
+      },
+      {
+        "q": "Comment rejoindre le serveur Discord ?",
+        "a": "Connecte-toi avec ton compte Discord : si tu es membre du serveur, l'accès est immédiat. Sinon, demande une autorisation depuis la page de connexion."
+      }
     ]
   },
   {

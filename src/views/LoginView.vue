@@ -346,13 +346,24 @@ onMounted(() => loadMe());
 
           <span class="chip mx-auto mb-5 !border-gold/40 !text-gold">
             <span class="mr-1.5 inline-block h-1.5 w-1.5 rounded-full bg-ok"></span>
-            Communauté Discord gaming 18+ · PC
+            Communauté PC · 18 ans et plus
           </span>
 
-          <h1 class="mx-auto max-w-3xl font-display text-4xl font-bold leading-tight text-fg-strong sm:text-6xl">
-            Entre adultes,
-            <span class="bg-gradient-to-r from-brand to-gold bg-clip-text text-transparent">
-              entre gamers PC
+          <!--
+            L'expression recherchée (« serveur discord gaming ») est dans le H1,
+            en première ligne et bien visible : c'est le signal le plus fort
+            pour un moteur de recherche. Pas de texte caché, pas de liste de
+            mots-clés — juste la phrase que l'on écrirait naturellement.
+          -->
+          <h1 class="mx-auto max-w-3xl font-display font-bold leading-tight text-fg-strong">
+            <span class="block text-lg font-medium tracking-wide text-fg-muted sm:text-xl">
+              Serveur Discord gaming 18+
+            </span>
+            <span class="mt-2 block text-4xl sm:text-6xl">
+              Entre adultes,
+              <span class="bg-gradient-to-r from-brand to-gold bg-clip-text text-transparent">
+                entre gamers PC
+              </span>
             </span>
           </h1>
 
@@ -455,6 +466,52 @@ onMounted(() => loadMe());
               </p>
             </div>
           </div>
+        </section>
+
+        <!--
+          FAQ : elle sert d'abord aux visiteurs (ils se posent exactement ces
+          questions), et elle apporte au passage les expressions recherchées
+          dans du texte utile — la seule façon honnête de travailler un
+          mot-clé.
+        -->
+        <section class="mt-16">
+          <h2 class="text-center font-display text-2xl font-bold text-fg-strong">
+            Questions fréquentes
+          </h2>
+          <dl class="mx-auto mt-8 grid max-w-3xl gap-4 sm:grid-cols-2">
+            <div class="card-flat">
+              <dt class="font-semibold text-fg-strong">C'est quoi, le Bastion des Gamers ?</dt>
+              <dd class="mt-1.5 text-sm text-fg-muted">
+                Un serveur Discord gaming 18+ réservé aux joueurs PC : on y
+                organise des soirées jeu, on partage nos bibliothèques Steam et
+                on trouve ensemble à quoi jouer.
+              </dd>
+            </div>
+            <div class="card-flat">
+              <dt class="font-semibold text-fg-strong">Faut-il être majeur ?</dt>
+              <dd class="mt-1.5 text-sm text-fg-muted">
+                Oui. La communauté est réservée aux adultes de 18 ans et plus —
+                c'est un Discord gaming mature, avec un langage correct et
+                aucune place pour le drama.
+              </dd>
+            </div>
+            <div class="card-flat">
+              <dt class="font-semibold text-fg-strong">Quels jeux sont joués ?</dt>
+              <dd class="mt-1.5 text-sm text-fg-muted">
+                Surtout du co-op sur PC : survie, aventure, horreur, gestion.
+                Le site croise les ludothèques pour proposer ce que tout le
+                monde possède déjà.
+              </dd>
+            </div>
+            <div class="card-flat">
+              <dt class="font-semibold text-fg-strong">Comment rejoindre le serveur Discord ?</dt>
+              <dd class="mt-1.5 text-sm text-fg-muted">
+                Connecte-toi avec ton compte Discord : si tu es membre du
+                serveur, l'accès est immédiat. Sinon, demande une autorisation
+                depuis la page de connexion.
+              </dd>
+            </div>
+          </dl>
         </section>
 
         <!-- Bandeau Discord -->
