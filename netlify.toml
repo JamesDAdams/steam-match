@@ -41,3 +41,35 @@
   for = "/api/*"
   [headers.values]
     Cache-Control = "no-store"
+
+# Fichiers produits par Vite : leur nom contient une empreinte du contenu.
+# Ils ne changeront donc JAMAIS sans changer d'adresse → cache d'un an.
+# Sans cette règle, Netlify renvoyait « must-revalidate » et chaque visite
+# refaisait un aller-retour de vérification pour le JS et le CSS.
+[[headers]]
+  for = "/assets/*"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"
+
+# Images et icônes de la marque : stables, mais pas versionnées.
+[[headers]]
+  for = "/*.png"
+  [headers.values]
+    Cache-Control = "public, max-age=604800"
+
+[[headers]]
+  for = "/*.webp"
+  [headers.values]
+    Cache-Control = "public, max-age=604800"
+
+[[headers]]
+  for = "/*.ico"
+  [headers.values]
+    Cache-Control = "public, max-age=604800"
+
+# Petites protections, gratuites et sans effet de bord.
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Content-Type-Options = "nosniff"
+    Referrer-Policy = "strict-origin-when-cross-origin"

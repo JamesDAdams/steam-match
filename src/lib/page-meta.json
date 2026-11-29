@@ -1,0 +1,70 @@
+[
+  {
+    "path": "/",
+    "title": "Le Bastion des Gamers — serveur Discord gaming 18+ (adulte)",
+    "description": "Communauté Discord gaming 18+ pour joueurs PC : un serveur Discord gaming adulte et mature, des soirées jeu, et un site pour croiser les bibliothèques Steam du groupe, suivre les sorties et repérer les jeux gratuits.",
+    "h1": "Le Bastion des Gamers — serveur Discord gaming 18+",
+    "paragraphs": [
+      "Le Bastion des Gamers est une communauté Discord gaming adulte (18 ans et plus), réservée aux joueurs PC. On y organise des soirées jeu et des événements, et le site croise les bibliothèques Steam des membres pour trouver le jeu qui plaira à tout le monde.",
+      "Au programme : les événements du serveur, les jeux possédés en commun, le calendrier des sorties attendues, les jeux gratuits du moment sur Steam, Epic et GOG, et les chaînes Twitch de la communauté."
+    ]
+  },
+  {
+    "path": "/evenements",
+    "title": "Événements du serveur Discord gaming — soirées jeu | Le Bastion des Gamers",
+    "description": "Les rendez-vous du serveur Discord gaming 18+ du Bastion : soirées jeu, tournois et sessions détente. Chaque événement affiche le jeu, la date, les participants et les « peut-être ».",
+    "h1": "Événements du serveur Discord gaming",
+    "paragraphs": [
+      "Chaque événement créé par un membre apparaît ici : jeu proposé, date, participants et réponses « peut-être ». Une annonce est publiée dans le salon Discord avec deux boutons — « Je participe » et « Peut-être » — et le message se met à jour tout seul.",
+      "La page est consultable sans compte : on voit le programme et le nombre de joueurs, jamais les pseudos."
+    ]
+  },
+  {
+    "path": "/sorties",
+    "title": "Sorties de jeux PC attendues par la communauté | Le Bastion des Gamers",
+    "description": "Le calendrier des sorties attendues par les membres du Bastion : jeux des wishlists Steam du groupe, dates de sortie, prix, démos jouables et qui les attend.",
+    "h1": "Calendrier des sorties de jeux PC",
+    "paragraphs": [
+      "Les jeux que le groupe attend, d'après les wishlists Steam des membres, avec leur date de sortie. Ceux que quelqu'un possède déjà sont signalés, et un badge indique les jeux dont une démo jouable est disponible.",
+      "C'est l'équivalent du calendrier personnel de Steam, mais partagé par tout le serveur — et lisible sans compte Steam."
+    ]
+  },
+  {
+    "path": "/gratuits",
+    "title": "Jeux gratuits du moment : Steam, Epic et GOG | Le Bastion des Gamers",
+    "description": "Tous les jeux récupérables gratuitement en ce moment sur Steam, Epic Games Store et GOG, avec la date de fin de chaque offre et les prochaines offres annoncées.",
+    "h1": "Jeux gratuits en ce moment",
+    "paragraphs": [
+      "La liste est mise à jour automatiquement chaque jour : jeux à conserver, clés à activer, offres qui se terminent dans quelques heures. Chaque carte renvoie vers la boutique pour récupérer le jeu.",
+      "Les offres à venir annoncées par les boutiques sont affichées séparément, pour ne rien manquer de la semaine suivante."
+    ]
+  },
+  {
+    "path": "/membres",
+    "title": "Les membres du Bastion des Gamers — communauté gaming PC",
+    "description": "Annuaire des membres du serveur Discord gaming du Bastion : profils publics, jeux possédés et temps de jeu, selon ce que chacun choisit de partager.",
+    "h1": "Les membres du Bastion",
+    "paragraphs": [
+      "Chaque membre décide de ce qui est public : son profil, ses jeux, ses heures de jeu. Un visiteur ne voit que ce que la personne a ouvert, et jamais ses pseudos Discord ou Steam sans son accord."
+    ]
+  },
+  {
+    "path": "/recap",
+    "title": "Récap’ du groupe : ce que la communauté a joué | Le Bastion des Gamers",
+    "description": "Les jeux les plus joués de la communauté sur les derniers jours, calculés à partir des temps de jeu Steam partagés par les membres du serveur Discord.",
+    "h1": "Récap’ du groupe",
+    "paragraphs": [
+      "Les jeux les plus joués sur la période, les jeux lancés et le temps de jeu cumulé, calculés à partir des relevés quotidiens des bibliothèques Steam — pas d'une estimation au doigt mouillé.",
+      "La page peut être publique : les pseudos y sont alors remplacés par un nombre de joueurs."
+    ]
+  },
+  {
+    "path": "/twitch",
+    "title": "Chaînes Twitch de la communauté | Le Bastion des Gamers",
+    "description": "Les membres du Bastion qui streament : chaînes Twitch de la communauté gaming 18+, avec leurs jeux du moment et leurs horaires.",
+    "h1": "Chaînes Twitch de la communauté",
+    "paragraphs": [
+      "Les membres du serveur qui diffusent leurs parties : une seule page pour retrouver les chaînes actives du groupe et voir qui joue à quoi."
+    ]
+  }
+]

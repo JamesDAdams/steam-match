@@ -10,7 +10,7 @@
     "dev": "node server/dev-server.mjs",
     "dev:api": "vercel dev --listen 3000",
     "dev:web": "vite",
-    "build": "vite build",
+    "build": "vite build && node scripts/build-seo.mjs",
     "preview": "vite preview",
     "db:generate": "drizzle-kit generate",
     "db:push": "drizzle-kit push",

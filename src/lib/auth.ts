@@ -50,19 +50,54 @@ export interface MeState {
 const me = ref<MeState>({ authenticated: false });
 const loading = ref(true);
 
-export function useAuth() {
-  /** Recharge l'état depuis /api/me. */
-  async function refresh() {
-    loading.value = true;
-    try {
-      const data = await apiGet<MeState & { ok: boolean }>('/api/me');
+/**
+ * Chargement partagé de /api/me.
+ *
+ * POURQUOI : le routeur (garde) et le bandeau (App.vue) appelaient chacun
+ * /api/me de leur côté, avec deux caches distincts — deux requêtes pour la
+ * même information à chaque ouverture de page, alors que la fonction coûte
+ * plusieurs allers-retours en base. Une seule promesse partagée suffit.
+ */
+let inFlight: Promise<MeState> | null = null;
+let loadedAt = 0;
+const ME_TTL_MS = 5_000;
+
+export function loadMe(opts: { force?: boolean } = {}): Promise<MeState> {
+  if (!opts.force) {
+    if (inFlight) return inFlight;
+    if (loadedAt > 0 && Date.now() - loadedAt < ME_TTL_MS) return Promise.resolve(me.value);
+  }
+
+  loading.value = true;
+  inFlight = apiGet<MeState & { ok: boolean }>('/api/me')
+    .then((data) => {
       me.value = data;
-    } catch {
+      loadedAt = Date.now();
+      return me.value;
+    })
+    .catch(() => {
       me.value = { authenticated: false };
-    } finally {
+      return me.value;
+    })
+    .finally(() => {
       loading.value = false;
-    }
-    return me.value;
+      inFlight = null;
+    });
+
+  return inFlight;
+}
+
+/** Vide le cache après un login/logout ou une session expirée. */
+export function invalidateMeCache() {
+  loadedAt = 0;
+  inFlight = null;
+}
+
+export function useAuth() {
+  /** Recharge l'état depuis /api/me (force le réseau). */
+  async function refresh() {
+    invalidateMeCache();
+    return loadMe({ force: true });
   }
 
   /** Vrai si l'utilisateur peut utiliser le site. */
@@ -85,11 +120,7 @@ export function useAuth() {
 
 /** Pour les appels hors composant (guard du routeur). */
 export async function ensureAuthLoaded() {
-  if (loading.value) {
-    // Évite les appels concurrents au premier chargement.
-    await useAuth().refresh();
-  }
-  return me.value;
+  return loadMe();
 }
 
 export function authState() {

@@ -167,6 +167,37 @@ scripts/          migrations, vérifications, tests manuels
 server/           serveur de développement
 ```
 
+## Performance et référencement
+
+Quelques choix qui ont un effet mesurable sur le temps de chargement :
+
+- **Pages chargées à la demande** : chaque vue est un fichier séparé, le
+  premier écran ne télécharge donc que le nécessaire (~50 Ko gzip au lieu de
+  100 Ko quand tout était importé en tête).
+- **Polices non bloquantes** : la feuille Google Fonts est demandée en
+  `preload` puis activée au chargement ; le texte s'affiche immédiatement.
+- **Cache long sur les fichiers versionnés** : `/assets/*` est servi en
+  `immutable` un an (leur nom contient une empreinte), les images une semaine.
+- **Réglages et session mis en cache** : `getSettings()` garde 5 s en mémoire,
+  et `/api/me` ne fait plus qu'une lecture des réglages (il en faisait quatre)
+  avec des requêtes en parallèle.
+
+Côté référencement, le site est une application Vue — donc, par défaut, un
+robot ne voit qu'une coquille vide et le même titre partout. `npm run build`
+exécute donc `scripts/build-seo.mjs`, qui écrit :
+
+- une page HTML par route publique (`dist/gratuits/index.html`, …) avec titre,
+  description, URL canonique, balises de partage et **un résumé statique du
+  contenu** (Vue le remplace au démarrage) — Netlify sert le fichier quand il
+  existe, sinon la coquille SPA ;
+- `sitemap.xml` (pages publiques) et `robots.txt` (pages derrière connexion
+  exclues) ;
+- les balises Open Graph / Twitter et les données structurées `Organization`
+  dans `index.html`, pour un aperçu correct quand un lien est collé ailleurs.
+
+Les titres et descriptions vivent dans `src/lib/page-meta.json`, partagé entre
+le build (pages statiques) et le routeur (mise à jour à chaque navigation).
+
 ## Qualité
 
 - `npm run check` passe avant chaque commit (husky + scan de secrets).

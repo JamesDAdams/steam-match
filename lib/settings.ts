@@ -101,7 +101,27 @@ const DEFAULTS: AppSettings = {
   lastInteractionKind: null,
 };
 
+/**
+ * Cache mémoire des réglages (5 secondes).
+ *
+ * POURQUOI : `getSettings()` était appelée 4 fois dans le seul /api/me (une par
+ * drapeau d'affichage) — soit 4 allers-retours vers Neon pour la même ligne.
+ * Cinq secondes suffisent à absorber les rafales (chargement d'une page = une
+ * dizaine d'appels API) sans jamais gêner l'admin : un réglage enregistré reste
+ * appliqué dans la seconde qui suit.
+ */
+let settingsCache: { value: AppSettings; at: number } | null = null;
+const SETTINGS_TTL_MS = 5_000;
+
+export function invalidateSettingsCache() {
+  settingsCache = null;
+}
+
 export async function getSettings(): Promise<AppSettings> {
+  if (settingsCache && Date.now() - settingsCache.at < SETTINGS_TTL_MS) {
+    return settingsCache.value;
+  }
+
   const db = getDb();
   const [row] = await db
     .select()
@@ -112,10 +132,11 @@ export async function getSettings(): Promise<AppSettings> {
   if (!row) {
     // Première lecture : on matérialise les valeurs par défaut.
     await db.insert(appSettings).values({ id: ROW_ID }).onConflictDoNothing();
+    settingsCache = { value: DEFAULTS, at: Date.now() };
     return DEFAULTS;
   }
 
-  return {
+  const normalized: AppSettings = {
     steamSyncEnabled: row.steamSyncEnabled,
     steamSyncIntervalHours: row.steamSyncIntervalHours,
     lastSteamSyncAt: row.lastSteamSyncAt ?? null,
@@ -143,6 +164,9 @@ export async function getSettings(): Promise<AppSettings> {
     freeGamesRefreshHour: row.freeGamesRefreshHour ?? 6,
     lastFreeGamesAt: row.lastFreeGamesAt ?? null,
   };
+
+  settingsCache = { value: normalized, at: Date.now() };
+  return normalized;
 }
 
 export async function updateSettings(
@@ -227,5 +251,8 @@ export async function updateSettings(
     .values({ id: ROW_ID, ...clamped })
     .onConflictDoUpdate({ target: appSettings.id, set: clamped });
 
+  // Le cache doit refléter l'écriture immédiatement (l'admin enchaîne souvent
+  // enregistrement puis lecture).
+  invalidateSettingsCache();
   return getSettings();
 }

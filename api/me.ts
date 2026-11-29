@@ -19,12 +19,7 @@ import {
 import { isAdminId } from '../lib/discord.ts';
 import { resolveAccess } from '../lib/access.ts';
 import { inviteUrl, isBotConfigured } from '../lib/discord-bot.ts';
-import {
-  recapEnabled,
-  recapPublicPage,
-  recommendationsEnabled,
-  releasesPublicPage,
-} from '../lib/features.ts';
+import { getFeatureFlags } from '../lib/features.ts';
 
 /**
  * GET  /api/me  → état complet de la session
@@ -56,6 +51,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const sess = await readSession(cookies[COOKIE_NAME]);
 
     if (!sess) {
+      const features = await getFeatureFlags();
       return res.status(200).json({
         ok: true,
         authenticated: false,
@@ -65,19 +61,29 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         // Pages consultables sans compte : le menu doit les proposer.
         features: {
           recommendations: false,
-          recap: await recapEnabled(),
-          recapPublic: await recapPublicPage(),
-          releasesPublic: await releasesPublicPage(),
+          recap: features.recap,
+          recapPublic: features.recapPublic,
+          releasesPublic: features.releasesPublic,
         },
       });
     }
 
     const db = getDb();
-    const [du] = await db
-      .select()
-      .from(discordUsers)
-      .where(eq(discordUsers.discordId, sess.discordId))
-      .limit(1);
+
+    /**
+     * Tout ce qui ne dépend de rien d'autre part en parallèle.
+     *
+     * Avant, ces lectures s'enchaînaient : session → profil → appartenance →
+     * liaison → compte Steam → 4 lectures de réglages, soit une dizaine
+     * d'allers-retours vers Neon (~40 ms chacun) pour une seule réponse.
+     */
+    const [duRows, featureFlags, linkRows] = await Promise.all([
+      db.select().from(discordUsers).where(eq(discordUsers.discordId, sess.discordId)).limit(1),
+      getFeatureFlags(),
+      db.select().from(steamLinks).where(eq(steamLinks.discordId, sess.discordId)).limit(1),
+    ]);
+    const [du] = duRows;
+    const [link] = linkRows;
 
     if (!du) {
       return res.status(200).json({
@@ -93,7 +99,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     // Autorisation : admin (env), membre du serveur Discord, ou exception
     // ajoutée depuis la page admin. Même fonction que requireAccess(), pour
     // que l'affichage et la sécurité ne puissent pas diverger.
-    const decision = await resolveAccess(du.discordId);
+    const [decision, steamUserRows] = await Promise.all([
+      resolveAccess(du.discordId),
+      link?.steamid
+        ? db.select().from(users).where(eq(users.steamid, link.steamid)).limit(1)
+        : Promise.resolve([] as { [k: string]: any }[]),
+    ]);
     const allowed = decision.allowed;
 
     // Liaison Steam.
@@ -106,19 +117,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       lastSyncAt: Date | null;
     } = null;
 
-    const [link] = await db
-      .select()
-      .from(steamLinks)
-      .where(eq(steamLinks.discordId, du.discordId))
-      .limit(1);
-
-    if (link?.steamid) {
-      const [u] = await db
-        .select()
-        .from(users)
-        .where(eq(users.steamid, link.steamid))
-        .limit(1);
-      if (u) {
+    {
+      const [u] = steamUserRows as any[];
+      if (link?.steamid && u) {
         steam = {
           steamid: u.steamid,
           personaName: u.personaName,
@@ -319,12 +320,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       botConfigured: isBotConfigured(),
       guildInviteUrl: inviteUrl(),
       // Drapeaux d'affichage pilotés depuis l'admin (pages en chantier).
-      features: {
-        recommendations: await recommendationsEnabled(),
-        recap: await recapEnabled(),
-        recapPublic: await recapPublicPage(),
-        releasesPublic: await releasesPublicPage(),
-      },
+      features: featureFlags,
       discord: {
         id: du.discordId,
         username: du.username,

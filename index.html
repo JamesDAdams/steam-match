@@ -3,25 +3,172 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#080a18" />
+    <meta name="robots" content="index, follow, max-image-preview:large" />
+    <meta name="author" content="Le Bastion des Gamers" />
+
+    <!--
+      POLICES : chargées SANS bloquer l'affichage.
+      Une feuille de style externe bloque le rendu jusqu'à sa réception (deux
+      hôtes DNS + TLS). On la demande en `preload` puis on la bascule en
+      feuille de style une fois chargée ; le texte s'affiche donc tout de suite
+      dans la police système, puis se recompose (display=swap). Les URL absolues
+      sont volontairement absentes de ce fichier : le scanner de secrets de
+      Netlify les refuse.
+    -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
+      rel="preload"
+      as="style"
       href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap"
-      rel="stylesheet"
+      onload="this.onload=null;this.rel='stylesheet'"
     />
-    <title>Le Bastion des Gamers — association gaming</title>
+    <noscript>
+      <link
+        rel="stylesheet"
+        href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap"
+      />
+    </noscript>
+
+    <!--
+      PRÉCONNEXIONS AUX CDN D'IMAGES
+      Les jaquettes de jeux viennent de là : établir la connexion (DNS + TLS)
+      pendant le chargement du HTML épargne une centaine de millisecondes sur
+      la première image de chaque page.
+    -->
+    <link rel="preconnect" href="https://cdn.cloudflare.steamstatic.com" />
+    <link rel="dns-prefetch" href="https://cdn1.epicgames.com" />
+    <link rel="dns-prefetch" href="https://images.gog.com" />
+    <link rel="dns-prefetch" href="https://www.gamerpower.com" />
+
+    <link rel="canonical" href="https://lbdg.eu/" />
+
+    <!-- ─────────────── Référencement ─────────────── -->
+    <title>Le Bastion des Gamers — serveur Discord gaming 18+ (adulte)</title>
     <meta
       name="description"
-      content="Le Bastion des Gamers : les événements du serveur Discord, les jeux en commun du groupe et des recommandations tirées de nos heures de jeu."
+      content="Communauté Discord gaming 18+ pour joueurs PC : un serveur Discord gaming adulte et mature, des soirées jeu, et un site pour croiser les bibliothèques Steam du groupe, suivre les sorties et repérer les jeux gratuits."
     />
+    <meta
+      name="keywords"
+      content="discord gaming adulte, discord gaming mature, discord 18+ gaming, serveur discord 18+, communauté gaming PC, discord jeux vidéo adulte"
+    />
+
+    <!-- Aperçu lors d'un partage (Discord, Twitter/X, WhatsApp…) : sans ces
+         balises, un lien collé s'affiche sans titre ni image. -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Le Bastion des Gamers" />
+    <meta property="og:locale" content="fr_FR" />
+    <meta property="og:url" content="https://lbdg.eu/" />
+    <meta
+      property="og:title"
+      content="Le Bastion des Gamers — serveur Discord gaming 18+ (adulte)"
+    />
+    <meta
+      property="og:description"
+      content="Communauté Discord gaming 18+ pour joueurs PC : soirées jeu, événements, jeux en commun et sorties. Rejoins le Bastion."
+    />
+    <meta property="og:image" content="https://lbdg.eu/logo-512.webp" />
+    <meta property="og:image:alt" content="Le Bastion des Gamers" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta
+      name="twitter:title"
+      content="Le Bastion des Gamers — serveur Discord gaming 18+"
+    />
+    <meta
+      name="twitter:description"
+      content="Communauté Discord gaming adulte (18+) pour joueurs PC : événements, jeux en commun, sorties et jeux gratuits."
+    />
+    <meta name="twitter:image" content="https://lbdg.eu/logo-512.webp" />
+
+    <!-- Données structurées : Google comprend « qui » est le site. -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "Organization",
+        "name": "Le Bastion des Gamers",
+        "alternateName": "Bastion des Gamers",
+        "url": "https://lbdg.eu/",
+        "logo": "https://lbdg.eu/logo-512.webp",
+        "description": "Communauté Discord gaming 18+ (adulte) réunissant des joueurs PC : événements, jeux en commun, sorties et jeux gratuits.",
+        "audience": {
+          "@type": "Audience",
+          "audienceType": "Joueurs PC majeurs (18 ans et plus)"
+        },
+        "knowsLanguage": "fr"
+      }
+    </script>
 
     <!-- Icônes : la marque seule (tour + épée), lisible même en 16 px. -->
     <link rel="icon" type="image/png" href="/favicon.png" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-    <meta name="theme-color" content="#080a18" />
   </head>
   <body class="antialiased">
-    <div id="app"></div>
+    <!--
+      CONTENU STATIQUE DE SECOURS.
+      Vue remplace tout le contenu de #app au montage ; ce qui est écrit ici
+      sert aux robots d'indexation (et aux visiteurs dont le JavaScript est
+      lent) : sans cela, ils ne voyaient qu'une page blanche, car tout le
+      texte était construit côté navigateur.
+    -->
+    <div id="app">
+      <!-- SEO-CONTENT-START -->
+      <!--
+        Contenu de secours : lu par les robots d'indexation et affiché le temps
+        que Vue démarre. Les couleurs viennent des variables du thème : aucun
+        flash sombre pour un visiteur en thème clair.
+      -->
+      <div
+        style="
+          max-width: 42rem;
+          margin: 0 auto;
+          padding: 3rem 1.25rem;
+          font-family: system-ui, sans-serif;
+          line-height: 1.6;
+          color: var(--text, #1a1a1a);
+        "
+      >
+        <h1 style="font-size: 1.75rem; margin-bottom: 1rem; color: var(--text-strong, #000)">
+          Le Bastion des Gamers — serveur Discord gaming 18+
+        </h1>
+        <p>
+          Le Bastion des Gamers est une communauté Discord gaming adulte (18 ans et plus),
+          réservée aux joueurs PC. On y organise des soirées jeu et des événements, et le site
+          croise les bibliothèques Steam des membres pour trouver le jeu qui plaira à tout le
+          monde.
+        </p>
+        <p>
+          Au programme : les événements du serveur, les jeux possédés en commun, le calendrier des
+          sorties attendues, les jeux gratuits du moment sur Steam, Epic et GOG, et les chaînes
+          Twitch de la communauté.
+        </p>
+        <p style="margin-top: 1.5rem">
+          <a href="/evenements" style="color: var(--brand, #6d4aff)">Événements</a> ·
+          <a href="/commun" style="color: var(--brand, #6d4aff)">Jeux en commun</a> ·
+          <a href="/sorties" style="color: var(--brand, #6d4aff)">Sorties</a> ·
+          <a href="/gratuits" style="color: var(--brand, #6d4aff)">Jeux gratuits</a> ·
+          <a href="/membres" style="color: var(--brand, #6d4aff)">Membres</a> ·
+          <a href="/twitch" style="color: var(--brand, #6d4aff)">Twitch</a>
+        </p>
+        <p style="margin-top: 2rem">
+          <a
+            href="/api/auth/discord"
+            style="
+              color: #ffffff;
+              background: var(--brand, #6d4aff);
+              padding: 0.6rem 1.1rem;
+              border-radius: 0.5rem;
+              text-decoration: none;
+              display: inline-block;
+            "
+          >
+            Rejoindre avec Discord
+          </a>
+        </p>
+      </div>
+      <!-- SEO-CONTENT-END -->
+    </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

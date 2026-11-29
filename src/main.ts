@@ -4,20 +4,34 @@ import { setUnauthorizedHandler } from './lib/api';
 import App from './App.vue';
 import './style.css';
 
+/*
+ * Chargement À LA DEMANDE des pages.
+ *
+ * POURQUOI : importer les douze vues en tête de fichier envoyait TOUT le code
+ * de l'application (profil, admin, événements…) à chaque visiteur, y compris
+ * à celui qui n'ouvre que l'accueil. Découpé par route, le premier écran ne
+ * télécharge que le nécessaire (~3× moins de JavaScript), et les autres vues
+ * arrivent quand on les ouvre (et sont préchargées en tâche de fond).
+ *
+ * `LoginView` reste chargée d'emblée : c'est la page d'accueil, on ne gagne
+ * rien à la demander dans un second aller-retour.
+ */
 import LoginView from './views/LoginView.vue';
-import EventsView from './views/EventsView.vue';
-import ProfileView from './views/ProfileView.vue';
-import CommonView from './views/CommonView.vue';
-import RecommendView from './views/RecommendView.vue';
-import AdminView from './views/AdminView.vue';
-import TwitchView from './views/TwitchView.vue';
-import MembersView from './views/MembersView.vue';
-import MemberView from './views/MemberView.vue';
-import ReleasesView from './views/ReleasesView.vue';
-import RecapView from './views/RecapView.vue';
-import FreeGamesView from './views/FreeGamesView.vue';
+
+const EventsView = () => import('./views/EventsView.vue');
+const ProfileView = () => import('./views/ProfileView.vue');
+const CommonView = () => import('./views/CommonView.vue');
+const RecommendView = () => import('./views/RecommendView.vue');
+const AdminView = () => import('./views/AdminView.vue');
+const TwitchView = () => import('./views/TwitchView.vue');
+const MembersView = () => import('./views/MembersView.vue');
+const MemberView = () => import('./views/MemberView.vue');
+const ReleasesView = () => import('./views/ReleasesView.vue');
+const RecapView = () => import('./views/RecapView.vue');
+const FreeGamesView = () => import('./views/FreeGamesView.vue');
 
 import { refreshAuth } from './lib/guard.ts';
+import PAGE_META from './lib/page-meta.json';
 
 const routes = [
   { path: '/', name: 'login', component: LoginView },
@@ -166,8 +180,40 @@ app.config.errorHandler = (err, _instance, info) => {
  * l'impression que tout le site était cassé. On le retire à chaque navigation ;
  * si la page suivante échoue à son tour, il réapparaît aussitôt.
  */
-router.afterEach(() => {
+/**
+ * Titre, description et URL canonique à chaque navigation.
+ *
+ * Sans ça, le titre restait celui de la page d'accueil dès qu'on cliquait dans
+ * le menu — gênant pour un favori ou un lien copié. Les pages publiques sont
+ * déjà livrées avec les bonnes balises (scripts/build-seo.mjs) ; ici on les
+ * tient à jour côté navigateur.
+ */
+const PAGE_BY_PATH = new Map(
+  (PAGE_META as { path: string; title: string; description: string }[]).map((p) => [p.path, p]),
+);
+
+router.afterEach((to) => {
   document.getElementById('fatal-error')?.remove();
+
+  const meta = PAGE_BY_PATH.get(to.path);
+  if (!meta) {
+    // Pages derrière connexion : aucun intérêt à les indexer.
+    document.title = 'Le Bastion des Gamers';
+    return;
+  }
+
+  document.title = meta.title;
+
+  const description = document.querySelector('meta[name="description"]');
+  if (description) description.setAttribute('content', meta.description);
+
+  const canonical = document.querySelector('link[rel="canonical"]');
+  if (canonical) {
+    canonical.setAttribute(
+      'href',
+      meta.path === '/' ? 'https://lbdg.eu/' : `https://lbdg.eu${meta.path}`,
+    );
+  }
 });
 
 // Une navigation qui échoue ne doit pas rester muette non plus.

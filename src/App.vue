@@ -2,10 +2,10 @@
 import { ref, onMounted, computed } from 'vue';
 import { useRoute } from 'vue-router';
 import { apiPost } from './lib/api';
-import { useAuth } from './lib/auth';
+import { invalidateMeCache, loadMe, useAuth } from './lib/auth';
 import { useTheme } from './lib/theme';
 
-const { me, loading, refresh, canUseSite, displayName } = useAuth();
+const { me, loading, canUseSite, displayName } = useAuth();
 const { theme, init: initTheme, toggle: toggleTheme } = useTheme();
 const route = useRoute();
 
@@ -13,7 +13,9 @@ const menuOpen = ref(false);
 
 onMounted(() => {
   initTheme();
-  refresh();
+  // Sans `force` : si le routeur a déjà chargé l'état, on réutilise sa requête
+  // au lieu d'en relancer une seconde (c'était le cas à chaque ouverture).
+  loadMe();
 });
 
 const avatar = computed(() => me.value.discord?.avatarUrl ?? null);
@@ -21,6 +23,7 @@ const initial = computed(() => displayName.value.slice(0, 1).toUpperCase());
 
 async function logout() {
   await apiPost('/api/me').catch(() => {});
+  invalidateMeCache();
   me.value = { authenticated: false };
   location.href = '/';
 }
