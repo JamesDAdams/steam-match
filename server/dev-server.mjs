@@ -73,6 +73,7 @@ const ROUTES = [
   ['GET', '/api/profile-settings', '/lib/handlers/profile-settings.ts'],
   ['POST', '/api/profile-settings', '/lib/handlers/profile-settings.ts'],
   ['GET', '/api/releases', '/lib/handlers/releases.ts'],
+  ['GET', '/api/free-games', '/lib/handlers/free-games.ts'],
   ['GET', '/api/twitch', '/lib/handlers/twitch.ts'],
   ['POST', '/api/twitch', '/lib/handlers/twitch.ts'],
   ['DELETE', '/api/twitch', '/lib/handlers/twitch.ts'],

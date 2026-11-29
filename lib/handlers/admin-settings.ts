@@ -177,6 +177,34 @@ export default async function handler(req: any, res: any) {
         return res.status(200).json({ ok: true, report });
       }
 
+      /**
+       * Relevé COMPLET des temps de jeu, déclenché depuis le récap'.
+       *
+       * POURQUOI UNE ACTION À PART : la synchronisation automatique ne traite
+       * qu'une poignée de comptes par passage (budget de temps des fonctions
+       * planifiées). Quand l'admin clique « Synchroniser les temps de jeu », il
+       * attend un relevé de TOUT LE MONDE, puis un récap' à jour. Le front
+       * rappelle cette action tant que `remaining > 0`.
+       */
+      if (body.action === 'sync-playtime') {
+        const budgetMs = Math.min(
+          20_000,
+          Math.max(3_000, Number(body.budgetMs) || 8_000),
+        );
+        const report = await runSteamSync({ budgetMs });
+        const games = report.results.reduce((sum, r) => sum + (r.gamesCount ?? 0), 0);
+
+        await updateSettings({
+          lastSteamSyncAt: new Date(),
+          lastSteamSyncResult:
+            `${report.handled} compte(s) synchronisé(s)` +
+            (report.failed ? `, ${report.failed} en échec` : '') +
+            (report.remaining ? `, ${report.remaining} en attente` : ''),
+        });
+
+        return res.status(200).json({ ok: true, report: { ...report, games } });
+      }
+
       const patch: {
         recommendationsEnabled?: boolean;
         steamSyncEnabled?: boolean;

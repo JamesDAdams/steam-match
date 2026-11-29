@@ -44,6 +44,7 @@ import recapHandler from '../../lib/handlers/recap.ts';
 import recapImageHandler from '../../lib/handlers/recap-image.ts';
 import externalAccountsHandler from '../../lib/handlers/external-accounts.ts';
 import discordInteractionsHandler from '../../lib/handlers/discord-interactions.ts';
+import freeGamesHandler from '../../lib/handlers/free-games.ts';
 
 interface Route {
   /** Méthodes acceptées. Vide = toutes. */
@@ -75,6 +76,8 @@ const ROUTES: Record<string, Route> = {
   '/events/interest': { methods: ['POST'], module: eventsInterestHandler },
   '/profile-settings': { methods: ['GET', 'POST'], module: profileSettingsHandler },
   '/releases': { methods: ['GET'], module: releasesHandler },
+  /** Page publique : jeux gratuits du moment (Steam, Epic, GOG). */
+  '/free-games': { methods: ['GET'], module: freeGamesHandler },
   '/notifications': { methods: ['GET', 'POST'], module: notificationsHandler },
   '/recap': { methods: ['GET'], module: recapHandler },
   '/recap/image': { methods: ['GET'], module: recapImageHandler },

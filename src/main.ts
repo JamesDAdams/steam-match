@@ -15,6 +15,7 @@ import MembersView from './views/MembersView.vue';
 import MemberView from './views/MemberView.vue';
 import ReleasesView from './views/ReleasesView.vue';
 import RecapView from './views/RecapView.vue';
+import FreeGamesView from './views/FreeGamesView.vue';
 
 import { refreshAuth } from './lib/guard.ts';
 
@@ -44,6 +45,11 @@ const routes = [
    * (401 si l'admin a refermé la page).
    */
   { path: '/sorties', name: 'releases', component: ReleasesView },
+  /*
+   * Jeux gratuits du moment. Page PUBLIQUE elle aussi : c'est une information
+   * ouverte, et la mettre derrière une connexion n'apporterait rien.
+   */
+  { path: '/gratuits', name: 'free-games', component: FreeGamesView },
   {
     path: '/recap',
     name: 'recap',

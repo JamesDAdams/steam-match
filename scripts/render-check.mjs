@@ -31,6 +31,7 @@ const FILES = [
   '/src/views/ReleasesView.vue',
   '/src/views/MemberView.vue',
   '/src/views/RecapView.vue',
+  '/src/views/FreeGamesView.vue',
 ];
 
 const vite = await createServer({

@@ -51,6 +51,8 @@ const links = computed(() => [
   { to: '/membres', label: 'Membres' },
   // Sorties : publique si l'admin l'a ouverte (visiteurs : sans pseudos).
   ...(showReleases.value ? [{ to: '/sorties', label: 'Sorties' }] : []),
+  // Jeux gratuits : page publique, utile même à un visiteur non connecté.
+  { to: '/gratuits', label: 'Gratuits' },
   // Récap' du groupe : masqué si l'admin le désactive.
   ...(showRecap.value ? [{ to: '/recap', label: 'Récap’' }] : []),
   // Page en chantier, masquée tant que l'admin ne l'active pas.
@@ -237,6 +239,7 @@ const links = computed(() => [
               <router-link v-if="canUseSite" to="/commun" class="block hover:text-fg-strong">Jeux en commun</router-link>
               <router-link to="/membres" class="block hover:text-fg-strong">Membres</router-link>
               <router-link v-if="showReleases" to="/sorties" class="block hover:text-fg-strong">Sorties</router-link>
+              <router-link to="/gratuits" class="block hover:text-fg-strong">Gratuits</router-link>
               <router-link
                 v-if="showRecap"
                 to="/recap"

@@ -680,6 +680,21 @@ export const externalGames = pgTable(
   }),
 );
 
+/**
+ * Cache des jeux gratuits (page « Gratuits »).
+ *
+ * Les sources (Epic, Steam, GamerPower, CheapShark) sont interrogées au mieux
+ * toutes les 10 minutes : sans ce cache, chaque visite de la page coûterait six
+ * requêtes externes et se ferait bloquer par les agrégateurs.
+ */
+export const freeGamesCache = pgTable('free_games_cache', {
+  /** Une seule ligne : 'default'. */
+  id: text('id').primaryKey(),
+  /** Liste complète renvoyée par l'API (jeux + à venir + état des sources). */
+  payload: jsonb('payload').notNull(),
+  fetchedAt: timestamp('fetched_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
 export type DiscordUser = typeof discordUsers.$inferSelect;
 export type SteamLink = typeof steamLinks.$inferSelect;
 export type User = typeof users.$inferSelect;

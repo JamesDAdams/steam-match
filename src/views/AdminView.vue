@@ -288,6 +288,8 @@ async function copyInteractionsUrl() {
 
 const recapSaving = ref(false);
 const recapRunning = ref(false);
+const recapSyncing = ref(false);
+const recapSyncStep = ref<string | null>(null);
 const recapMessage = ref<string | null>(null);
 
 /** Fréquences proposées (heures) : 24 = une fois par jour à l'heure choisie. */
@@ -325,49 +327,109 @@ async function saveRecap(patch: {
   }
 }
 
+/** Génère l'image et raconte ce qui s'est passé (Discord inclus). */
+async function regenerateRecap() {
+  const r = await apiPost<{
+    report: {
+      days: number;
+      mode: string;
+      top: { name: string; minutes: number }[];
+      launched: number;
+      players: number;
+      discord?:
+        | { published: boolean; reason?: string; grantedPermissions?: boolean }
+        | null;
+    };
+  }>('/api/admin/settings', { action: 'run-recap' });
+  const rep = r.report;
+  const image =
+    `${rep.days} jours, ${rep.launched} jeu(x) lancé(s), ${rep.players} joueur(s)` +
+    (rep.mode === 'estimated' ? ' — estimation (historique en cours)' : '');
+
+  const discord = rep.discord;
+  if (!steamSettings.value?.recapChannelId) {
+    recapMessage.value = `Image régénérée (${image}). Aucun salon Discord configuré.`;
+  } else if (discord?.published) {
+    recapMessage.value =
+      `Image régénérée (${image}); message Discord mis à jour.` +
+      (discord.grantedPermissions ? ' Le bot s’est autorisé l’écriture dans le salon.' : '');
+  } else {
+    recapMessage.value = `Image régénérée (${image}), mais Discord n’a rien reçu.`;
+    recapError.value =
+      discord?.reason ??
+      'Publication Discord impossible : le bot n’a pas pu écrire dans le salon.';
+  }
+  await loadSteamSettings();
+}
+
 async function runRecapNow() {
   recapRunning.value = true;
   recapMessage.value = null;
   recapError.value = null;
   error.value = null;
   try {
-    const r = await apiPost<{
-      report: {
-        days: number;
-        mode: string;
-        top: { name: string; minutes: number }[];
-        launched: number;
-        players: number;
-        discord?:
-          | { published: boolean; reason?: string; grantedPermissions?: boolean }
-          | null;
-      };
-    }>('/api/admin/settings', { action: 'run-recap' });
-    const rep = r.report;
-    const image =
-      `${rep.days} jours, ${rep.launched} jeu(x) lancé(s), ${rep.players} joueur(s)` +
-      (rep.mode === 'estimated' ? ' — estimation (historique en cours)' : '');
-
-    const discord = rep.discord;
-    if (!steamSettings.value?.recapChannelId) {
-      recapMessage.value = `Image régénérée (${image}). Aucun salon Discord configuré.`;
-    } else if (discord?.published) {
-      recapMessage.value =
-        `Image régénérée (${image}); message Discord mis à jour.` +
-        (discord.grantedPermissions
-          ? ' Le bot s’est autorisé l’écriture dans le salon.'
-          : '');
-    } else {
-      recapMessage.value = `Image régénérée (${image}), mais Discord n’a rien reçu.`;
-      recapError.value =
-        discord?.reason ??
-        'Publication Discord impossible : le bot n’a pas pu écrire dans le salon.';
-    }
-    await loadSteamSettings();
+    await regenerateRecap();
   } catch (e: any) {
     error.value = e.message;
   } finally {
     recapRunning.value = false;
+  }
+}
+
+/**
+ * Re-synchronise les temps de jeu de TOUS les comptes, puis régénère l'image.
+ *
+ * Le récap' ne mesure que ce que les relevés quotidiens contiennent : entre
+ * deux synchronisations automatiques (une heure), les heures jouées ne sont
+ * pas visibles. Ce bouton force un relevé complet — l'API ne traite qu'une
+ * poignée de comptes par appel, donc on la rappelle jusqu'à ce qu'il ne reste
+ * personne, en affichant l'avancement.
+ */
+async function syncPlaytimeThenRecap() {
+  recapSyncing.value = true;
+  recapMessage.value = null;
+  recapError.value = null;
+  error.value = null;
+  recapSyncStep.value = null;
+
+  let handled = 0;
+  let failed = 0;
+  let games = 0;
+  let remaining = 1;
+  let rounds = 0;
+
+  try {
+    while (remaining > 0 && rounds < 10) {
+      const r = await apiPost<{
+        report: { handled: number; failed: number; remaining: number; games: number };
+      }>('/api/admin/settings', { action: 'sync-playtime' });
+
+      handled += r.report.handled;
+      failed += r.report.failed;
+      games += r.report.games ?? 0;
+      remaining = r.report.remaining;
+      rounds += 1;
+
+      recapSyncStep.value =
+        `${handled} compte(s) relevé(s)` +
+        (remaining ? ` — encore ${remaining}…` : ' — relevé terminé');
+
+      // Aucun compte traité : inutile d'insister, le budget serait perdu.
+      if (r.report.handled === 0 && r.report.failed === 0) break;
+    }
+
+    const summary =
+      `${handled} compte(s) resynchronisé(s)` +
+      (failed ? `, ${failed} en échec` : '') +
+      (games ? `, ${games.toLocaleString('fr-FR')} jeux relevés` : '');
+
+    await regenerateRecap();
+    recapMessage.value = `${summary} · ${recapMessage.value}`;
+  } catch (e: any) {
+    error.value = e.message;
+  } finally {
+    recapSyncing.value = false;
+    recapSyncStep.value = null;
   }
 }
 
@@ -1043,6 +1105,17 @@ onMounted(load);
         <button class="btn-ghost text-sm" :disabled="recapRunning" @click="runRecapNow">
           {{ recapRunning ? 'Génération…' : 'Régénérer maintenant' }}
         </button>
+        <button
+          class="btn-ghost text-sm"
+          :disabled="recapSyncing || recapRunning"
+          title="Relit le temps de jeu de tous les comptes Steam (et secondaires), puis régénère l'image."
+          @click="syncPlaytimeThenRecap"
+        >
+          {{ recapSyncing ? 'Synchronisation…' : 'Synchroniser les temps de jeu' }}
+        </button>
+        <span v-if="recapSyncing && recapSyncStep" class="text-xs text-fg-faint">
+          {{ recapSyncStep }}
+        </span>
         <span v-if="recapInfo" class="text-xs text-fg-faint">
           Dernière image : {{ new Date(recapInfo.generatedAt).toLocaleString('fr-FR') }} —
           {{ recapInfo.windowDays }} j, {{ recapInfo.launched }} jeu(x)
@@ -1064,6 +1137,12 @@ onMounted(load);
         Discord — les pseudos y sont remplacés par « x joueurs », y compris dans l'image (une
         variante dédiée est générée). Les membres connectés voient les pseudos quand
         <strong>Pseudos</strong> est activé.
+      </p>
+      <p class="mt-1 text-[11px] leading-relaxed text-fg-faint">
+        <strong>Synchroniser les temps de jeu</strong> relit le cumul Steam de tous les comptes
+        (principaux et secondaires), l'enregistre comme relevé du jour, puis régénère l'image.
+        À cliquer après une soirée jeu pour voir les heures tout de suite, sans attendre la
+        synchronisation automatique.
       </p>
       <p class="mt-1 text-[11px] leading-relaxed text-fg-faint">
         Steam ne publie que le temps de jeu cumulé et les 14 derniers jours : la « fenêtre » est

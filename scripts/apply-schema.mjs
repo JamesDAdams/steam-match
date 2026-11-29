@@ -302,6 +302,15 @@ const statements = [
      created_at  timestamp with time zone NOT NULL DEFAULT now()
    )`,
   `CREATE INDEX IF NOT EXISTS sessions_discord_idx ON sessions (discord_id)`,
+
+  // ── Cache des jeux gratuits (page « Gratuits ») ────────────────────
+  // Une seule ligne ('default') : la liste agrégée des offres en cours, pour
+  // ne pas interroger Epic / Steam / GamerPower à chaque visite.
+  `CREATE TABLE IF NOT EXISTS free_games_cache (
+     id         text PRIMARY KEY NOT NULL,
+     payload    jsonb NOT NULL,
+     fetched_at timestamp with time zone NOT NULL DEFAULT now()
+   )`,
 ];
 
 for (const [i, stmt] of statements.entries()) {

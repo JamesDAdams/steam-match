@@ -15,6 +15,7 @@ Production : <https://lbdg.eu> · dépôt : <https://github.com/JamesDAdams/stea
 | **Événements** | Rendez-vous du serveur Discord, lus via l'API du bot (public) |
 | **Jeux en commun** | Intersection des ludothèques, filtre par membres / genres / tags (membres) |
 | **Sorties** | Calendrier des sorties attendues, à partir des wishlists ; bascule « mes sorties » / « tout le serveur » |
+| **Gratuits** | Jeux récupérables gratuitement en ce moment sur Steam, Epic et GOG (public) |
 | **Récap'** | Chiffres des N derniers jours (page texte, publique en option) + image générée et publiée dans Discord |
 | **Membres** | Annuaire et fiches ; chaque personne choisit ce qui est public |
 | **Profil** | Ludothèque fusionnée Steam + GOG + Epic, wishlist, comptes liés, Twitch, visibilité |
@@ -36,6 +37,12 @@ Fonctionnement notable :
   prix en clé, participants, « peut-être ») avec deux boutons — **Je participe**
   et **Peut-être**. Les clics arrivent par `/api/discord/interactions` (signature
   Ed25519 vérifiée), puis le message est mis à jour sur place.
+- **Jeux gratuits** : aucun magasin n'expose d'API utilisable, donc la page
+  agrège quatre sources — le flux officiel des promotions d'Epic (avec la
+  semaine suivante), la recherche Steam filtrée sur les promos −100 %,
+  GamerPower (clés et giveaways Steam/Epic/GOG) et CheapShark en filet de
+  sécurité. Résultat mis en cache 10 minutes en base (`free_games_cache`) pour
+  ne pas marteler les sources.
 - **Cron Netlify** : synchronisation Steam (toutes les heures), publications
   Discord (sorties le matin, récap' à l'heure choisie), synchro GOG/Epic,
   relecture des événements et de leurs intéressés toutes les 5 minutes.
@@ -90,6 +97,20 @@ Discord → OAuth2 → Redirects, sinon Discord répond `invalid redirect_uri`.
 | `npm run db:schema` | applique le schéma SQL (idempotent) |
 | `npm run db:inspect` | état de la base (compteurs) |
 | `npm run test:netlify` | vérifie les routes de l'API en local |
+
+## Bouton « Synchroniser les temps de jeu » (admin)
+
+Dans **Admin → Récap' du groupe**, deux boutons :
+
+- **Régénérer maintenant** : recalcule l'image à partir des relevés déjà en base.
+- **Synchroniser les temps de jeu** : relit d'abord le cumul Steam de **tous**
+  les comptes (principaux, secondaires), l'enregistre comme relevé du jour
+  (`playtime_daily`), puis régénère l'image. Utile après une soirée jeu : sans
+  lui, il faut attendre la synchronisation automatique (toutes les heures).
+
+L'API ne traite qu'une poignée de comptes par appel (budget de temps des
+fonctions serverless) : le front rappelle l'action tant qu'il reste des comptes
+et affiche l'avancement.
 
 ## Déploiement
 
