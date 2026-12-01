@@ -363,7 +363,13 @@ export default async function handler(req: any, res: any) {
                 eq(steamAccounts.steamid, existing.steamid),
               ),
             );
-          return res.status(400).json({ error: err.message });
+          // `steamid` + `kind` : le profil ouvre la fenêtre « Importer une
+          // liste » quand l'échec vient d'un profil privé.
+          return res.status(400).json({
+            error: err.message,
+            steamid: existing.steamid,
+            kind: existing.kind === 'secondary' ? 'secondary' : 'family',
+          });
         }
       }
 
