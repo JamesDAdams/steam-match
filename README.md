@@ -34,6 +34,11 @@ Fonctionnement notable :
   `GetRecentlyPlayedGames` qui le révèle, avec le temps de jeu du joueur
   (table `recent_playtime`) ; sans lui, une soirée sur un jeu partagé restait
   invisible du récap'.
+- **Un seul chiffre par ludothèque** : la page Membres et le profil comptent la
+  même chose — la ludothèque fusionnée Steam + GOG + Epic (`lib/library-stats.ts`).
+  Avant, la liste des membres ne comptait que `owned_games` : 1 133 jeux annoncés
+  là où le profil en affichait 1 281. Le rapprochement se fait par titre
+  normalisé, avec exactement la même règle que côté client (`src/lib/library.ts`).
 - **Origine d'un jeu** : un même jeu peut venir de plusieurs comptes liés. La
   ligne garde l'origine la plus fiable, dans l'ordre `owned` > `secondary` >
   `family` (`lib/steam-library.ts`, `absorbLibrary`). Sans cette hiérarchie,

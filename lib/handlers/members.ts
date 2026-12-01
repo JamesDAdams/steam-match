@@ -11,6 +11,7 @@ import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import { optionalAccess } from '../access.ts';
 import { guildId, isBotConfigured } from '../discord-bot.ts';
 import { getAllExternalGames } from '../external-sync.ts';
+import { getLibrarySummaries } from '../library-stats.ts';
 
 /**
  * /api/members — annuaire des membres du serveur Discord.
@@ -263,8 +264,6 @@ export default async function handler(req: any, res: any) {
           reviewScore: r.reviewScore ?? null,
         }));
 
-        const minutes = games.reduce((sum, g) => sum + (g.playtime || 0), 0);
-        const played = games.filter((g) => (g.playtime || 0) > 0).length;
         const genreMinutes = new Map<string, number>();
         for (const g of games) {
           for (const genre of g.genres) {
@@ -272,12 +271,17 @@ export default async function handler(req: any, res: any) {
           }
         }
 
+        // Totaux TOUTES plateformes : le profil affiche la ludothèque
+        // fusionnée, la fiche du membre doit donner le même chiffre.
+        const summary = (await getLibrarySummaries([link.steamid])).get(link.steamid);
+
         stats = {
-          totalGames: games.length,
-          playedGames: played,
-          totalMinutes: minutes,
-          family: games.filter((g) => g.source === 'family').length,
-          secondary: games.filter((g) => g.source === 'secondary').length,
+          totalGames: summary?.totalGames ?? games.length,
+          playedGames: summary?.playedGames ?? games.filter((g) => (g.playtime || 0) > 0).length,
+          totalMinutes:
+            summary?.totalMinutes ?? games.reduce((sum, g) => sum + (g.playtime || 0), 0),
+          family: summary?.family ?? games.filter((g) => g.source === 'family').length,
+          secondary: summary?.secondary ?? games.filter((g) => g.source === 'secondary').length,
         };
 
         topGenres = [...genreMinutes.entries()]
@@ -452,22 +456,11 @@ export default async function handler(req: any, res: any) {
 
     const linkById = new Map(links.map((l) => [l.discordId, l]));
 
-    // Nombre de jeux et temps cumulé, par membre relié à Steam.
-    const counts = await db.execute(sql`
-      SELECT o.steamid,
-             count(*)::int AS games,
-             coalesce(sum(o.playtime_forever), 0)::int AS minutes
-      FROM owned_games o
-      -- Les utilitaires Steam ne comptent pas comme des jeux.
-      WHERE NOT EXISTS (
-        SELECT 1 FROM game_cache c WHERE c.appid = o.appid AND c.is_software = true
-      )
-      GROUP BY o.steamid
-    `);
-    const countBySteam = new Map<string, { games: number; minutes: number }>(
-      ((counts.rows ?? counts) as { steamid: string; games: number; minutes: number }[]).map(
-        (r) => [r.steamid, { games: Number(r.games), minutes: Number(r.minutes) }],
-      ),
+    // Nombre de jeux et temps cumulé, par membre relié à Steam — mais TOUTES
+    // plateformes, comme le profil (Steam seul affichait 1 133 jeux là où la
+    // page profil en annonçait 1 281).
+    const summaries = await getLibrarySummaries(
+      links.map((l) => l.steamid).filter(Boolean) as string[],
     );
 
     const merged = new Map<
@@ -532,15 +525,15 @@ export default async function handler(req: any, res: any) {
     for (const entry of merged.values()) {
       const link = linkById.get(entry.discordId);
       if (!link) continue;
-      const c = countBySteam.get(link.steamid);
+      const c = summaries.get(link.steamid);
       entry.steam = {
         // Le pseudo Steam n'est pas exposé aux visiteurs non connectés.
         steamid: viewer === 'member' ? link.steamid : null,
         personaName: viewer === 'member' ? link.personaName : null,
         avatarUrl: link.avatarUrl,
       };
-      entry.gamesCount = entry.statsVisible ? (c?.games ?? 0) : null;
-      entry.totalMinutes = entry.statsVisible ? (c?.minutes ?? 0) : null;
+      entry.gamesCount = entry.statsVisible ? (c?.totalGames ?? 0) : null;
+      entry.totalMinutes = entry.statsVisible ? (c?.totalMinutes ?? 0) : null;
     }
 
     const members = [...merged.values()].sort((a, b) => {
