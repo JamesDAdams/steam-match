@@ -37,7 +37,16 @@ const deniedReason = computed<'not_member' | 'unverified' | 'other'>(() => {
   if (r === 'unverified') return 'unverified';
   return 'other';
 });
-const inviteUrl = computed(() => me.value.guildInviteUrl ?? null);
+/**
+ * Lien d'invitation au serveur Discord.
+ *
+ * `guildInviteUrl` vient de la variable Netlify `DISCORD_INVITE_URL` ; la
+ * constante sert de repli pour que le bouton d'accueil marche même si elle
+ * n'est pas configurée (c'est le seul bouton qui n'a pas le droit d'être
+ * absent : sans lui, un visiteur ne peut pas rejoindre le serveur).
+ */
+const DISCORD_INVITE_FALLBACK = 'https://discord.gg/x2pvKmnTNt';
+const inviteUrl = computed(() => me.value.guildInviteUrl || DISCORD_INVITE_FALLBACK);
 
 const copied = ref(false);
 
@@ -387,17 +396,27 @@ onMounted(() => loadMe());
           </div>
 
           <div class="mt-8 flex flex-wrap items-center justify-center gap-3">
-            <a href="/api/auth/discord" class="btn-primary px-6 py-3 text-base">
+            <a
+              :href="inviteUrl"
+              target="_blank"
+              rel="noopener"
+              class="btn-primary px-6 py-3 text-base"
+            >
               <svg class="h-5 w-5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
                 <path d="M20.32 4.37a19.8 19.8 0 0 0-4.89-1.52.07.07 0 0 0-.08.04c-.21.38-.44.87-.6 1.26a18.27 18.27 0 0 0-5.49 0 12.6 12.6 0 0 0-.61-1.26.08.08 0 0 0-.08-.04 19.74 19.74 0 0 0-4.88 1.52.07.07 0 0 0-.04.03C.53 9.05-.32 13.58.1 18.06a.08.08 0 0 0 .03.05 19.9 19.9 0 0 0 6 3.03.08.08 0 0 0 .08-.03c.46-.63.87-1.3 1.22-1.99a.08.08 0 0 0-.04-.11 13.1 13.1 0 0 1-1.87-.89.08.08 0 0 1-.01-.13c.13-.09.25-.19.37-.29a.07.07 0 0 1 .08-.01c3.93 1.79 8.18 1.79 12.06 0a.07.07 0 0 1 .08.01c.12.1.24.2.37.29a.08.08 0 0 1-.01.13c-.6.35-1.22.64-1.87.89a.08.08 0 0 0-.04.11c.36.7.77 1.36 1.22 1.99a.08.08 0 0 0 .08.03 19.84 19.84 0 0 0 6.01-3.03.08.08 0 0 0 .03-.05c.5-5.18-.84-9.68-3.54-13.66a.06.06 0 0 0-.03-.03ZM8.02 15.33c-1.18 0-2.15-1.08-2.15-2.42 0-1.33.95-2.42 2.15-2.42 1.21 0 2.17 1.1 2.15 2.42 0 1.34-.95 2.42-2.15 2.42Zm7.97 0c-1.18 0-2.15-1.08-2.15-2.42 0-1.33.95-2.42 2.15-2.42 1.21 0 2.17 1.1 2.15 2.42 0 1.34-.94 2.42-2.15 2.42Z" />
               </svg>
-              Rejoindre avec Discord
+              Rejoindre le Discord
             </a>
-            <a href="#comment" class="btn-ghost px-6 py-3 text-base">Comment ça marche</a>
+            <a href="/api/auth/discord" class="btn-ghost px-6 py-3 text-base">
+              J'ai déjà un compte — me connecter
+            </a>
           </div>
 
           <p class="mt-4 text-xs text-fg-faint">
-            Accès réservé aux membres autorisés · aucun mot de passe stocké
+            Accès réservé aux membres autorisés · aucun mot de passe stocké ·
+            <a href="#comment" class="underline decoration-dotted hover:text-fg-muted">
+              comment ça marche
+            </a>
           </p>
         </div>
 
