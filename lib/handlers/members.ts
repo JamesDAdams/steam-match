@@ -427,9 +427,14 @@ export default async function handler(req: any, res: any) {
     /* ── Liste des membres ─────────────────────────────────────────── */
     const guildList = await fetchGuildMembers();
 
-    // Comptes connus du site (même s'ils ont quitté le serveur Discord).
-    // Pour un visiteur non connecté, on s'en tient aux membres actuels du
-    // serveur : les anciens comptes ne le regardent pas.
+    // Le bot a-t-il pu donner la liste du serveur ? Si oui, c'est elle qui fait
+    // foi : l'annuaire ne montre que les membres ACTUELS. Un compte qui a
+    // quitté le Discord restait sinon affiché avec « Compte Steam non relié ·
+    // Chiffres non publics », ce qui laissait croire à un membre fantôme.
+    const hasGuildList = guildList.length > 0;
+
+    // Comptes connus du site (y compris d'anciens membres, pour retrouver leur
+    // fiche par lien direct : on ne supprime pas leurs données).
     const known = await db
       .select({
         discordId: discordUsers.discordId,
@@ -500,9 +505,10 @@ export default async function handler(req: any, res: any) {
       });
     }
 
-    // Les comptes du site qui ne sont plus dans le serveur restent visibles
-    // pour les membres connectés.
-    if (viewer === 'member') {
+    // Filet de sécurité : si le bot n'a pas pu lister le serveur (token absent,
+    // Discord injoignable), on affiche les comptes connus plutôt qu'une page
+    // vide — mais seulement dans ce cas.
+    if (viewer === 'member' && !hasGuildList) {
       for (const k of known) {
         if (merged.has(k.discordId)) continue;
         merged.set(k.discordId, {
