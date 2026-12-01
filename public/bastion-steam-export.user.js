@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Le Bastion des Gamers — exporter une ludothèque Steam
 // @namespace    https://lbdg.eu/
-// @version      1.0.0
-// @description  Ajoute un bouton sur les profils Steam pour copier la liste des jeux, à coller sur lbdg.eu. Utile quand le profil d'un ami est privé : lui seul peut l'exporter, et ce script ne demande aucun mot de passe.
+// @version      1.1.0
+// @description  Ajoute un bouton sur les pages Steam pour copier la liste des jeux, à coller sur lbdg.eu. Utile quand le profil d'un ami est privé : lui seul peut l'exporter, et ce script ne demande aucun mot de passe.
 // @author       Le Bastion des Gamers
 // @match        https://steamcommunity.com/profiles/*
 // @match        https://steamcommunity.com/id/*
@@ -23,21 +23,70 @@
  * profil — et la copie dans le presse-papiers dans un format que lbdg.eu sait
  * relire. Aucun identifiant, aucun mot de passe, aucun envoi vers un tiers :
  * tout reste entre le navigateur et la page du site où la liste est collée.
+ *
+ * La page « Jeux » de Steam a changé plusieurs fois d'apparence : on essaie
+ * donc plusieurs lectures, de la plus fiable à la plus tolérante, et on ne
+ * dépend jamais d'un seul sélecteur.
  */
 (function () {
   'use strict';
 
   const FORMAT = 'lbdg-steam-library';
-  const SITE = 'https://lbdg.eu/profil';
+  const PANEL_ID = 'lbdg-export';
+
+  const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
   /* ─────────────────────── Identification du profil ─────────────────────── */
 
-  function currentSteamId() {
-    const data = window.g_rgProfileData;
-    if (data && data.steamid) return String(data.steamid);
+  function isSteamId64(value) {
+    return typeof value === 'string' && /^\d{17}$/.test(value);
+  }
 
-    const m = /^\/profiles\/(\d{17})\b/.exec(location.pathname);
-    return m ? m[1] : null;
+  /** SteamID64 présent dans la page (plusieurs générations d'interface). */
+  function steamIdFromPage() {
+    const fromGlobal = window.g_rgProfileData && window.g_rgProfileData.steamid;
+    if (isSteamId64(String(fromGlobal || ''))) return String(fromGlobal);
+
+    const nodes = document.querySelectorAll('[data-steamid], [data-miniprofile]');
+    for (const node of nodes) {
+      const value = node.getAttribute('data-steamid');
+      if (isSteamId64(value)) return value;
+    }
+
+    // Dernier recours : n'importe quel SteamID64 du HTML (l'en-tête de profil
+    // en contient toujours un, même en bibliothèque privée).
+    const hit = /"steamid"\s*:\s*"(\d{17})"/.exec(document.documentElement.innerHTML);
+    return hit ? hit[1] : null;
+  }
+
+  /**
+   * Trouve le SteamID64, y compris sur une URL personnalisée (`/id/pseudo/`).
+   *
+   * POURQUOI CE DÉTOUR : `/id/pseudo/games/` ne contient le SteamID64 nulle
+   * part dans l'URL, et `g_rgProfileData` n'existe plus sur la nouvelle
+   * interface — c'est ce qui faisait qu'aucun bouton n'apparaissait. On lit
+   * alors la page racine du profil, publique même quand la bibliothèque ne
+   * l'est pas (une simple requête GET, comme le ferait le navigateur).
+   */
+  async function resolveSteamId() {
+    const fromPage = steamIdFromPage();
+    if (fromPage) return fromPage;
+
+    const match = /^\/(profiles|id)\/([^/]+)/.exec(location.pathname);
+    if (!match) return null;
+    if (match[1] === 'profiles' && isSteamId64(match[2])) return match[2];
+
+    try {
+      const res = await fetch(`${location.origin}/${match[1]}/${match[2]}/`, {
+        credentials: 'include',
+      });
+      const html = await res.text();
+      const hit = /"steamid"\s*:\s*"(\d{17})"/.exec(html);
+      if (hit) return hit[1];
+    } catch {
+      /* réseau indisponible */
+    }
+    return null;
   }
 
   function profileName() {
@@ -58,7 +107,22 @@
       .trim();
   }
 
-  /** Ancien format XML de la communauté : <gamesList><games><game>… */
+  function plausibleAppid(value) {
+    return Number.isInteger(value) && value > 0 && value < 3000000000;
+  }
+
+  function dedupe(games) {
+    const seen = new Map();
+    for (const game of games) {
+      if (!plausibleAppid(game.appid)) continue;
+      const current = seen.get(game.appid);
+      if (!current) seen.set(game.appid, game);
+      else if (!current.name && game.name) seen.set(game.appid, { ...current, name: game.name });
+    }
+    return [...seen.values()];
+  }
+
+  /** Ancien export XML de la communauté : <gamesList><games><game>… */
   function parseXml(text) {
     if (text.indexOf('<gamesList') === -1) return null;
 
@@ -75,58 +139,147 @@
         hours: hours ? Number(hours[1].replace(/[.,](?=\d{3}\b)/g, '').replace(',', '.')) : null,
       });
     }
-    return games.length ? games : null;
+    return games.length ? dedupe(games) : null;
   }
 
-  /** Page HTML du profil : `var rgGames = [...]`. */
+  /** Ancienne page HTML : `var rgGames = [...]`. */
   function parseRgGames(text) {
-    const m = /var\s+rgGames\s*=\s*(\[[\s\S]*?\]);/.exec(text);
-    if (!m) return null;
+    const match = /var\s+rgGames\s*=\s*(\[[\s\S]*?\]);/.exec(text);
+    if (!match) return null;
 
     let raw;
     try {
-      raw = JSON.parse(m[1]);
+      raw = JSON.parse(match[1]);
     } catch {
       return null;
     }
     if (!Array.isArray(raw)) return null;
 
     const games = raw
-      .filter((g) => g && Number(g.appid) > 0)
-      .map((g) => ({
-        appid: Number(g.appid),
-        name: g.name ? String(g.name) : null,
-        hours: typeof g.hours === 'number' ? g.hours : null,
+      .filter((game) => game && Number(game.appid) > 0)
+      .map((game) => ({
+        appid: Number(game.appid),
+        name: game.name ? String(game.name) : null,
+        hours: typeof game.hours === 'number' ? game.hours : null,
       }));
-    return games.length ? games : null;
+    return games.length ? dedupe(games) : null;
+  }
+
+  /**
+   * Repli universel : tous les liens `/app/<id>` de la page rendue.
+   *
+   * La nouvelle interface liste les jeux sous forme de liens vers leur page
+   * magasin. Les AppID suffisent : le site complète les noms à l'import.
+   */
+  function parseRendered(documentRef) {
+    const links = documentRef.querySelectorAll('a[href*="/app/"]');
+    const games = [];
+    for (const link of links) {
+      const match = /\/app\/(\d+)/.exec(link.getAttribute('href') || '');
+      if (!match) continue;
+      const appid = Number(match[1]);
+      if (!plausibleAppid(appid)) continue;
+
+      const row = link.closest('[class*="game"], [class*="Game"], li') || link;
+      const label =
+        (link.getAttribute('aria-label') || '').trim() ||
+        (link.getAttribute('title') || '').trim() ||
+        (row.innerText || '').split('\n')[0].trim();
+      games.push({ appid, name: label ? label.slice(0, 120) : null, hours: null });
+    }
+    return games.length ? dedupe(games) : null;
+  }
+
+  /** Fait défiler jusqu'en bas pour déclencher le chargement progressif. */
+  async function scrollToEnd(documentRef, win) {
+    for (let i = 0; i < 25; i += 1) {
+      const before = documentRef.body ? documentRef.body.scrollHeight : 0;
+      win.scrollTo(0, before);
+      await sleep(280);
+      const after = documentRef.body ? documentRef.body.scrollHeight : 0;
+      if (after <= before) break;
+    }
+  }
+
+  async function fetchText(url) {
+    const res = await fetch(url, { credentials: 'include' });
+    return { text: await res.text(), redirected: res.redirected, url: res.url };
+  }
+
+  /** Charge la page « Jeux » dans une iframe cachée (même origine). */
+  function loadHiddenFrame(url) {
+    return new Promise((resolve, reject) => {
+      const frame = document.createElement('iframe');
+      frame.style.cssText =
+        'position:fixed;left:-10000px;top:0;width:1000px;height:800px;opacity:0;pointer-events:none';
+      frame.src = url;
+
+      const timer = setTimeout(() => reject(new Error('La page « Jeux » met trop de temps à répondre.')), 25000);
+      frame.addEventListener('load', () => {
+        clearTimeout(timer);
+        resolve(frame);
+      });
+      frame.addEventListener('error', () => {
+        clearTimeout(timer);
+        reject(new Error('Impossible d’ouvrir la page « Jeux » dans une iframe.'));
+      });
+
+      document.body.appendChild(frame);
+    });
   }
 
   /**
    * Récupère la ludothèque complète du profil.
    *
-   * On essaie l'export XML (le plus fiable) puis la page HTML. Les deux
-   * exigent une session Steam ouverte : une redirection vers /login/ signifie
-   * « pas connecté », et une page de jeu vide « profil privé ».
+   * Quatre lectures, dans l'ordre : export XML, `rgGames` de l'ancienne page,
+   * liens `/app/` du HTML, puis liens `/app/` de la page réellement rendue
+   * (courante ou chargée dans une iframe cachée). On s'arrête à la première
+   * qui donne des jeux.
    */
   async function fetchLibrary(steamid) {
     const base = `https://steamcommunity.com/profiles/${steamid}/games/`;
-    const attempts = [`${base}?tab=all&sort=name&xml=1`, `${base}?tab=all&sort=name`];
-    let sawLoginWall = false;
+    let loginWall = false;
 
-    for (const url of attempts) {
-      const res = await fetch(url, { credentials: 'include' });
-      const text = await res.text();
-
-      if (res.url.indexOf('/login/') !== -1) {
-        sawLoginWall = true;
+    for (const url of [`${base}?tab=all&sort=name&xml=1`, `${base}?tab=all&sort=name`]) {
+      let payload;
+      try {
+        payload = await fetchText(url);
+      } catch {
+        continue;
+      }
+      if (payload.url.indexOf('/login/') !== -1) {
+        loginWall = true;
         continue;
       }
 
-      const games = parseXml(text) || parseRgGames(text);
-      if (games) return games;
+      const parsed =
+        parseXml(payload.text) || parseRgGames(payload.text) || parseRenderedHtml(payload.text);
+      if (parsed) return parsed;
     }
 
-    if (sawLoginWall) {
+    // Page courante, si c'est déjà la page « Jeux » du profil.
+    if (isGamesPageOf(steamid)) {
+      await scrollToEnd(document, window);
+      const rendered = parseRendered(document);
+      if (rendered) return rendered;
+    }
+
+    // Sinon, on rend la page hors écran et on lit son DOM.
+    try {
+      const frame = await loadHiddenFrame(`${base}?tab=all&sort=name`);
+      try {
+        await sleep(1200);
+        await scrollToEnd(frame.contentDocument, frame.contentWindow);
+        const rendered = parseRendered(frame.contentDocument);
+        if (rendered) return rendered;
+      } finally {
+        frame.remove();
+      }
+    } catch {
+      /* on garde le message final, plus explicite */
+    }
+
+    if (loginWall) {
       throw new Error(
         'Connecte-toi à Steam dans ce navigateur, puis réessaie (la page « Jeux » ' +
           'exige une session).',
@@ -137,6 +290,21 @@
         'propriétaire peut l’exporter — envoie-lui le script, il le lance sur son ' +
         'propre profil, puis tu colles sa liste.',
     );
+  }
+
+  /** Lit les liens `/app/` d'un HTML brut (page non rendue). */
+  function parseRenderedHtml(html) {
+    try {
+      const doc = new DOMParser().parseFromString(html, 'text/html');
+      return parseRendered(doc);
+    } catch {
+      return null;
+    }
+  }
+
+  function isGamesPageOf(steamid) {
+    if (!/\/games\/?$/.test(location.pathname)) return false;
+    return Boolean(steamid);
   }
 
   /* ───────────────────────────── Presse-papiers ─────────────────────────── */
@@ -160,12 +328,11 @@
     Object.assign(el.style, styles);
   }
 
-  function buildPanel(steamid) {
-    const old = document.getElementById('lbdg-export');
-    if (old) old.remove();
+  function buildPanel() {
+    if (document.getElementById(PANEL_ID)) return;
 
     const wrap = document.createElement('div');
-    wrap.id = 'lbdg-export';
+    wrap.id = PANEL_ID;
     panelStyles(wrap, {
       position: 'fixed',
       right: '16px',
@@ -229,10 +396,20 @@
       button.disabled = true;
       const label = button.textContent;
       button.textContent = 'Lecture de la ludothèque…';
-      say('Ouverture de la page « Jeux » du profil…');
+      say('Recherche du profil Steam…');
 
       try {
+        const steamid = await resolveSteamId();
+        if (!steamid) {
+          throw new Error(
+            'Impossible de trouver le SteamID64 de ce profil. Ouvre directement la ' +
+              'page « Jeux » du profil, puis réessaie.',
+          );
+        }
+
+        say(`Lecture de la ludothèque (${steamid})…`);
         const games = await fetchLibrary(steamid);
+
         const payload = {
           format: FORMAT,
           version: 1,
@@ -243,8 +420,8 @@
           games,
         };
         const json = JSON.stringify(payload);
-
         const copied = await copyText(json);
+
         output.style.display = 'block';
         output.value = json;
         output.focus();
@@ -271,13 +448,7 @@
   /* ──────────────────────────────── Démarrage ───────────────────────────── */
 
   function init() {
-    const steamid = currentSteamId();
-    // Sans SteamID on ne sait pas quelle ludothèque lire : inutile d'afficher
-    // un bouton qui échouerait.
-    if (!steamid) return;
-    if (document.getElementById('lbdg-export')) return;
-
-    buildPanel(steamid);
+    buildPanel();
   }
 
   if (document.readyState === 'loading') {

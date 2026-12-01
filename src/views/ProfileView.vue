@@ -483,6 +483,18 @@ const exportHelpOpen = ref(false);
 
 const EXPORT_SCRIPT_URL = '/bastion-steam-export.user.js';
 
+/**
+ * Page « Jeux » du compte concerné : c'est là que le script doit être lancé.
+ * On pointe l'adresse par SteamID64 (toujours valable, contrairement à un
+ * pseudo d'URL qui peut changer).
+ */
+const exportGamesUrl = computed(() => {
+  const id = (exportTarget.value?.steamid ?? '').trim();
+  return /^\d{17}$/.test(id)
+    ? `https://steamcommunity.com/profiles/${id}/games/`
+    : 'https://steamcommunity.com/';
+});
+
 function openExportModal(target: ExportTarget) {
   exportTarget.value = target;
   exportText.value = '';
@@ -2367,11 +2379,20 @@ onUnmounted(() => {
               bastion-steam-export.user.js
             </a>
             <span class="text-fg-faint"> (Tampermonkey / Violentmonkey)</span> — ou envoie
-            ce lien à ton ami s’il préfère le faire lui-même.
+            ce lien à ton ami s’il préfère le faire lui-même. Recharge ensuite la page
+            Steam (F5) : une page déjà ouverte ne voit pas le script.
           </li>
           <li>
-            <span class="font-medium text-fg-strong">2.</span> Ouvre le profil Steam du
-            compte concerné et clique sur le bouton bleu
+            <span class="font-medium text-fg-strong">2.</span> Ouvre la page
+            <a
+              :href="exportGamesUrl"
+              target="_blank"
+              rel="noopener"
+              class="text-brand underline decoration-dotted break-all"
+            >
+              {{ exportGamesUrl }}
+            </a>
+            puis clique sur le bouton bleu
             <span class="badge bg-brand-soft text-brand">Exporter les jeux (lbdg.eu)</span>
             en bas à droite. La liste part dans le presse-papiers.
           </li>
