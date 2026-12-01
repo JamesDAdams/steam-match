@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Le Bastion des Gamers — exporter une ludothèque Steam
 // @namespace    https://lbdg.eu/
-// @version      1.1.0
+// @version      1.2.0
 // @description  Ajoute un bouton sur les pages Steam pour copier la liste des jeux, à coller sur lbdg.eu. Utile quand le profil d'un ami est privé : lui seul peut l'exporter, et ce script ne demande aucun mot de passe.
 // @author       Le Bastion des Gamers
 // @match        https://steamcommunity.com/profiles/*
@@ -190,15 +190,90 @@
     return games.length ? dedupe(games) : null;
   }
 
-  /** Fait défiler jusqu'en bas pour déclencher le chargement progressif. */
-  async function scrollToEnd(documentRef, win) {
-    for (let i = 0; i < 25; i += 1) {
-      const before = documentRef.body ? documentRef.body.scrollHeight : 0;
-      win.scrollTo(0, before);
-      await sleep(280);
-      const after = documentRef.body ? documentRef.body.scrollHeight : 0;
-      if (after <= before) break;
+  /** Nombre de jeux annoncé par l'onglet « Tous les jeux (663) ». */
+  function expectedCount(documentRef) {
+    const body = documentRef.body;
+    if (!body) return null;
+
+    const text = body.innerText || '';
+    const match =
+      /(?:Tous les jeux|All games|Tous les jeux installés)\s*\((\d[\d\s]*)\)/i.exec(text) ||
+      /(?:Tous les jeux|All games)[^\d]{0,12}(\d{1,5})/i.exec(text);
+    if (!match) return null;
+
+    const value = Number(match[1].replace(/\s/g, ''));
+    return Number.isFinite(value) && value > 0 ? value : null;
+  }
+
+  /** Défile la fenêtre ET les conteneurs internes (la liste peut être dans un cadre). */
+  function scrollEverything(documentRef, win) {
+    try {
+      win.scrollTo(0, documentRef.body ? documentRef.body.scrollHeight : 0);
+    } catch {
+      /* iframe non accessible */
     }
+
+    // Seuls les conteneurs plausibles : parcourir `*` à chaque tour coûterait
+    // bien plus cher que le chargement lui-même sur une liste de 700 jeux.
+    const candidates = documentRef.querySelectorAll(
+      'main, section, ul, [class*="scroll"], [class*="Scroll"], [class*="game"], [class*="Game"]',
+    );
+    for (const node of candidates) {
+      if (node.scrollHeight > node.clientHeight + 40) node.scrollTop = node.scrollHeight;
+    }
+  }
+
+  /** Clique les boutons « Afficher plus / Tout afficher » s'il y en a. */
+  function clickLoadMore(documentRef) {
+    const pattern = /(charger|afficher|voir|montrer)\s+(plus|tous|tout)|load more|show more|show all/i;
+    let clicked = 0;
+
+    for (const node of documentRef.querySelectorAll('button, a, [role="button"]')) {
+      const label = (node.innerText || node.textContent || '').trim();
+      if (!label || label.length > 40) continue;
+      if (!pattern.test(label)) continue;
+      try {
+        node.click();
+        clicked += 1;
+      } catch {
+        /* élément inerte */
+      }
+    }
+    return clicked;
+  }
+
+  /**
+   * Charge la liste entière en faisant ce que ferait un humain : défiler
+   * jusqu'en bas, cliquer « Afficher plus », attendre le rendu, recommencer.
+   *
+   * POURQUOI : la page ne rend qu'une vingtaine de jeux au départ ; les autres
+   * arrivent au fil du défilement. Sans cette boucle, l'export s'arrêtait à 20
+   * jeux sur 663.
+   */
+  async function collectAll(documentRef, win) {
+    const expected = expectedCount(documentRef);
+    let best = [];
+    let stable = 0;
+
+    for (let round = 0; round < 45; round += 1) {
+      const games = parseRendered(documentRef) || [];
+      if (games.length > best.length) {
+        best = games;
+        stable = 0;
+      } else {
+        stable += 1;
+      }
+
+      if (expected && best.length >= expected) break;
+      // Trois tours sans un jeu de plus : la liste est complète (ou bloquée).
+      if (stable >= 3 && round > 2) break;
+
+      scrollEverything(documentRef, win);
+      clickLoadMore(documentRef);
+      await sleep(360);
+    }
+
+    return { games: best, expected };
   }
 
   async function fetchText(url) {
@@ -240,6 +315,7 @@
     const base = `https://steamcommunity.com/profiles/${steamid}/games/`;
     let loginWall = false;
 
+    // 1. Export XML : complet d'un coup quand Steam le sert encore.
     for (const url of [`${base}?tab=all&sort=name&xml=1`, `${base}?tab=all&sort=name`]) {
       let payload;
       try {
@@ -252,31 +328,49 @@
         continue;
       }
 
-      const parsed =
-        parseXml(payload.text) || parseRgGames(payload.text) || parseRenderedHtml(payload.text);
-      if (parsed) return parsed;
+      const xml = parseXml(payload.text);
+      if (xml) return { games: xml, expected: null };
+
+      // `rgGames` (ancienne page) est complet lui aussi.
+      const rg = parseRgGames(payload.text);
+      if (rg) return { games: rg, expected: null };
     }
 
-    // Page courante, si c'est déjà la page « Jeux » du profil.
+    // 2. La page courante, si c'est déjà la page « Jeux » : c'est la lecture la
+    //    plus fiable, la liste est déjà en cours de rendu sous les yeux.
     if (isGamesPageOf(steamid)) {
-      await scrollToEnd(document, window);
-      const rendered = parseRendered(document);
-      if (rendered) return rendered;
+      const result = await collectAll(document, window);
+      if (result.games.length) return result;
     }
 
-    // Sinon, on rend la page hors écran et on lit son DOM.
+    // 3. Sinon, on rend la page hors écran et on la fait défiler.
+    let frameResult = null;
     try {
       const frame = await loadHiddenFrame(`${base}?tab=all&sort=name`);
       try {
-        await sleep(1200);
-        await scrollToEnd(frame.contentDocument, frame.contentWindow);
-        const rendered = parseRendered(frame.contentDocument);
-        if (rendered) return rendered;
+        await sleep(1500);
+        frameResult = await collectAll(frame.contentDocument, frame.contentWindow);
       } finally {
         frame.remove();
       }
     } catch {
-      /* on garde le message final, plus explicite */
+      /* on passera au dernier recours */
+    }
+    if (frameResult && frameResult.games.length) return frameResult;
+
+    // 4. Dernier recours : les liens `/app/` du HTML brut (souvent partiel).
+    for (const url of [`${base}?tab=all&sort=name`]) {
+      try {
+        const payload = await fetchText(url);
+        if (payload.url.indexOf('/login/') !== -1) {
+          loginWall = true;
+          continue;
+        }
+        const games = parseRenderedHtml(payload.text);
+        if (games) return { games, expected: null };
+      } catch {
+        /* ignoré */
+      }
     }
 
     if (loginWall) {
@@ -407,8 +501,8 @@
           );
         }
 
-        say(`Lecture de la ludothèque (${steamid})…`);
-        const games = await fetchLibrary(steamid);
+        say(`Lecture de la ludothèque (${steamid})… la page défile pour charger tous les jeux.`);
+        const { games, expected } = await fetchLibrary(steamid);
 
         const payload = {
           format: FORMAT,
@@ -427,9 +521,14 @@
         output.focus();
         output.select();
 
+        const partial = expected && games.length < expected;
         say(
-          `${games.length} jeu(x) ${copied ? 'copié(s) dans le presse-papiers' : 'prêts (copie manuelle : Ctrl+C)'}.\n` +
-            'Sur lbdg.eu : Profil → Mes comptes → « Importer une liste », puis colle.',
+          partial
+            ? `${games.length} jeu(x) lus sur ${expected} annoncés.\n` +
+                'Fais défiler la page « Jeux » jusqu’en bas, puis relance l’export : ' +
+                'Steam ne rend les jeux qu’au fil du défilement.'
+            : `${games.length} jeu(x) ${copied ? 'copié(s) dans le presse-papiers' : 'prêts (copie manuelle : Ctrl+C)'}.\n` +
+                'Sur lbdg.eu : Profil → Mes comptes → « Importer une liste », puis colle.',
         );
       } catch (err) {
         say(`Export impossible.\n${err && err.message ? err.message : String(err)}`);

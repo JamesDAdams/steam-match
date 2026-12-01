@@ -55,8 +55,9 @@ Fonctionnement notable :
 - **Export manuel d'un profil privé** : quand un compte lié est privé, le profil
   ouvre une fenêtre « Importer la liste des jeux ». Un script fourni
   (`public/bastion-steam-export.user.js`, Tampermonkey/Violentmonkey) ajoute un
-  bouton sur les profils Steam : il lit la page « Jeux » (`rgGames`, ou l'export
-  XML) et copie la liste. Le propriétaire du compte la colle, et
+  bouton sur les profils Steam : il lit la page « Jeux » (`rgGames`, l'export
+  XML, ou les liens `/app/` de la page rendue) **en faisant défiler et en
+  cliquant « Afficher plus » jusqu'à avoir tous les jeux**, puis copie la liste. Le propriétaire du compte la colle, et
   `/api/steam-accounts` l'importe telle quelle (`parseGameExport` +
   `importGamesList`) — aucun appel Steam, donc aucune confidentialité à changer.
   L'import ajoute sans jamais supprimer : un export partiel ne fait pas perdre
