@@ -113,6 +113,30 @@ interface LinkedAccount {
   importedCount?: number;
 }
 
+/**
+ * État du jeton « bibliothèque familiale complète ».
+ * `null` tant que le membre n'a rien collé.
+ */
+interface FamilyState {
+  familyName: string | null;
+  familyGroupId: string | null;
+  memberCount: number;
+  gamesCount: number;
+  lastSyncedAt: string | null;
+  lastError: string | null;
+  expiresAt: string | null;
+  expired: boolean;
+  hasRefreshToken: boolean;
+}
+
+const family = ref<FamilyState | null>(null);
+const familyTokenInput = ref('');
+const familyRefreshInput = ref('');
+const familyBusy = ref(false);
+const familyMessage = ref<string | null>(null);
+const familyError = ref<string | null>(null);
+const familyHelpOpen = ref(false);
+
 const accounts = ref<LinkedAccount[]>([]);
 const maxAccounts = ref(5);
 const accountValue = ref('');
@@ -297,13 +321,81 @@ async function unlinkTwitch() {
 
 async function loadAccounts() {
   try {
-    const r = await apiGet<{ accounts: LinkedAccount[]; maxAccounts: number }>(
-      '/api/steam-accounts',
-    );
+    const r = await apiGet<{
+      accounts: LinkedAccount[];
+      maxAccounts: number;
+      family: FamilyState | null;
+    }>('/api/steam-accounts');
     accounts.value = r.accounts ?? [];
     maxAccounts.value = r.maxAccounts ?? 5;
+    family.value = r.family ?? null;
   } catch {
     /* pas bloquant : le reste du profil s'affiche */
+  }
+}
+
+/* ── Bibliothèque familiale complète (jeton Steam) ──────────────────── */
+
+/** Colle un jeton et lance l'import. `sync` seul relance sur le jeton existant. */
+async function saveFamilyToken(sync = false) {
+  familyError.value = null;
+  familyMessage.value = null;
+  if (familyBusy.value) return;
+  if (!sync && !familyTokenInput.value.trim()) {
+    familyError.value = 'Colle d’abord le jeton Steam.';
+    return;
+  }
+
+  familyBusy.value = true;
+  try {
+    const r = await apiPost<{ family: FamilyState }>('/api/steam-accounts', {
+      ...(sync ? { familyTokenSync: true } : { familyToken: familyTokenInput.value.trim() }),
+      ...(familyRefreshInput.value.trim()
+        ? { familyRefresh: familyRefreshInput.value.trim() }
+        : {}),
+    });
+    family.value = r.family;
+    familyTokenInput.value = '';
+    familyRefreshInput.value = '';
+    familyMessage.value =
+      `Bibliothèque familiale importée : ${r.family.gamesCount} jeu(x) partagé(s)` +
+      (r.family.familyName ? ` — ${r.family.familyName}` : '') +
+      '.';
+    await load();
+  } catch (e: any) {
+    familyError.value = e.message ?? 'Import impossible.';
+    await loadAccounts();
+  } finally {
+    familyBusy.value = false;
+  }
+}
+
+async function removeFamilyToken() {
+  familyError.value = null;
+  familyMessage.value = null;
+  familyBusy.value = true;
+  try {
+    await apiDelete('/api/steam-accounts?family=1');
+    family.value = null;
+    familyMessage.value = 'Jeton retiré : les jeux qu’il avait importés ont été retirés aussi.';
+    await load();
+  } catch (e: any) {
+    familyError.value = e.message ?? 'Retrait impossible.';
+  } finally {
+    familyBusy.value = false;
+  }
+}
+
+/** Extrait lisible de la procédure, copiable en un clic dans la console Steam. */
+const STEAM_TOKEN_SNIPPET =
+  "copy(JSON.parse(document.querySelector('#application_config').dataset.store_user_config).webapi_token)";
+
+async function copySteamSnippet() {
+  try {
+    await navigator.clipboard.writeText(STEAM_TOKEN_SNIPPET);
+    familyMessage.value = 'Ligne copiée — colle-la dans la console Steam (F12).';
+  } catch {
+    familyError.value = 'Copie refusée par le navigateur : sélectionne la ligne à la main.';
   }
 }
 
@@ -1421,6 +1513,144 @@ onUnmounted(() => {
 
         <p v-if="accountError" class="mt-3 text-xs text-danger">{{ accountError }}</p>
         <p v-else-if="accountMessage" class="mt-3 text-xs text-ok">{{ accountMessage }}</p>
+      </section>
+
+      <!-- Toute la bibliothèque familiale (jeton Steam) -->
+      <section v-if="tab === 'accounts'" class="card mb-6">
+        <h2 class="font-semibold text-fg-strong">Toute la bibliothèque familiale</h2>
+        <p class="mt-1 max-w-2xl text-sm text-fg-muted">
+          Un compte famille ne s’importe que si son profil Steam est
+          <strong class="text-fg">public</strong>. Pour récupérer la bibliothèque familiale
+          <strong class="text-fg">complète</strong> — y compris les jeux d’un proche qui
+          garde son profil privé — colle un jeton de <em>ta</em> session Steam : Steam
+          renvoie alors tous les jeux partagés dans ta famille, avec leur propriétaire.
+          Personne d’autre n’a rien à changer à ses réglages de confidentialité.
+        </p>
+
+        <!-- État du jeton -->
+        <div
+          v-if="family"
+          class="mt-4 rounded-lg border border-line bg-app-elevated p-3 text-sm"
+        >
+          <p class="flex flex-wrap items-center gap-2 font-medium text-fg-strong">
+            <span>{{ family.gamesCount }} jeu(x) partagé(s)</span>
+            <span v-if="family.familyName" class="badge bg-ok-soft text-ok">
+              {{ family.familyName }}
+            </span>
+            <span v-if="family.memberCount" class="badge bg-app-surface2 text-fg-muted">
+              {{ family.memberCount }} membres
+            </span>
+            <span
+              v-if="family.expired"
+              class="badge bg-danger-soft text-danger"
+              title="Steam ne rafraîchit plus la liste tant qu’un nouveau jeton n’est pas collé"
+            >
+              Jeton expiré
+            </span>
+          </p>
+          <p class="mt-1 text-[11px] text-fg-faint">
+            <template v-if="family.lastSyncedAt">
+              Dernier import le {{ new Date(family.lastSyncedAt).toLocaleString('fr-FR') }}
+            </template>
+            <template v-if="family.expiresAt">
+              · jeton valable jusqu’au {{ new Date(family.expiresAt).toLocaleString('fr-FR') }}
+            </template>
+            <template v-if="family.hasRefreshToken"> · renouvellement automatique activé</template>
+          </p>
+          <p v-if="family.lastError" class="mt-1 text-[11px] text-danger">
+            {{ family.lastError }}
+          </p>
+        </div>
+
+        <!-- Jeton -->
+        <div class="mt-4 rounded-lg border border-dashed border-line-strong p-3">
+          <p class="text-xs font-medium text-fg-muted">
+            {{ family ? 'Remplacer le jeton' : 'Coller un jeton' }}
+          </p>
+          <input
+            v-model="familyTokenInput"
+            type="password"
+            autocomplete="off"
+            spellcheck="false"
+            class="input mt-2 w-full font-mono text-xs"
+            placeholder="eyJhbGciOi… (webapi_token de ta session Steam)"
+            @keydown.enter.prevent="saveFamilyToken()"
+          />
+          <input
+            v-model="familyRefreshInput"
+            type="password"
+            autocomplete="off"
+            spellcheck="false"
+            class="input mt-2 w-full font-mono text-xs"
+            placeholder="Optionnel : cookie steamRefresh_steam (renouvellement automatique)"
+          />
+
+          <details class="mt-2" :open="familyHelpOpen" @toggle="familyHelpOpen = ($event.target as HTMLDetailsElement).open">
+            <summary class="cursor-pointer text-[11px] text-brand">
+              Comment récupérer le jeton ?
+            </summary>
+            <div class="mt-2 space-y-2 text-[11px] leading-relaxed text-fg-muted">
+              <p>
+                1. Connecte-toi sur <strong class="text-fg">store.steampowered.com</strong>
+                avec le compte Steam lié à ce profil, puis ouvre
+                <strong class="text-fg">Compte → Gestion de la famille</strong>.
+              </p>
+              <p>2. Ouvre la console du navigateur (<kbd>F12</kbd>) et colle cette ligne :</p>
+              <div class="flex items-start gap-2">
+                <code class="flex-1 overflow-x-auto rounded bg-app-surface2 p-2 text-[10px] text-fg">{{
+                  STEAM_TOKEN_SNIPPET
+                }}</code>
+                <button
+                  class="rounded px-2 py-1 text-[10px] text-brand transition hover:bg-brand-soft"
+                  @click="copySteamSnippet"
+                >
+                  Copier
+                </button>
+              </div>
+              <p>
+                3. Le jeton est dans le presse-papiers : colle-le ci-dessus, puis
+                « Importer ».
+              </p>
+              <p class="text-fg-faint">
+                Il ne permet que de <strong class="text-fg-muted">lire</strong> la liste des
+                jeux partagés — pas d’acheter, pas de se connecter à ton compte. Il expire
+                au bout d’environ 24 h : colle le cookie
+                <code class="text-fg-muted">steamRefresh_steam</code> (DevTools →
+                Application → Cookies → store.steampowered.com) et le site se renouvellera
+                tout seul.
+              </p>
+            </div>
+          </details>
+
+          <div class="mt-3 flex flex-wrap items-center gap-2">
+            <button
+              class="btn-primary text-sm"
+              :disabled="familyBusy || !familyTokenInput.trim()"
+              @click="saveFamilyToken()"
+            >
+              {{ familyBusy ? 'Import…' : 'Importer' }}
+            </button>
+            <button
+              v-if="family"
+              class="rounded px-2 py-1 text-xs text-fg-muted transition hover:bg-app-surface2 hover:text-fg-strong disabled:opacity-50"
+              :disabled="familyBusy"
+              @click="saveFamilyToken(true)"
+            >
+              Resynchroniser
+            </button>
+            <button
+              v-if="family"
+              class="rounded px-2 py-1 text-xs text-danger transition hover:bg-danger-soft disabled:opacity-50"
+              :disabled="familyBusy"
+              @click="removeFamilyToken"
+            >
+              Retirer
+            </button>
+          </div>
+        </div>
+
+        <p v-if="familyError" class="mt-3 text-xs text-danger">{{ familyError }}</p>
+        <p v-else-if="familyMessage" class="mt-3 text-xs text-ok">{{ familyMessage }}</p>
       </section>
 
       <!-- Comptes GOG / Epic -->

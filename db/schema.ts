@@ -741,6 +741,37 @@ export const freeGamesCache = pgTable('free_games_cache', {
   fetchedAt: timestamp('fetched_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
+/**
+ * Jeton de session Steam d'un membre, pour lire TOUTE sa bibliothèque familiale.
+ *
+ * POURQUOI : `IFamilyGroupsService/GetSharedLibraryApps` renvoie la bibliothèque
+ * partagée complète (y compris les jeux d'un proche dont le profil reste privé),
+ * mais exige un `access_token` de session navigateur — la clé Web API n'y donne
+ * pas accès (vérifié : HTTP 401). Le membre colle donc ce jeton une fois.
+ *
+ * `access_token` vient de `webapi_token` (page Steam, ~24 h). `refresh_token`
+ * est optionnel : c'est le cookie `steamRefresh_steam`, qui permet de renouveler
+ * l'accès sans rien recoller.
+ *
+ * Aucun de ces jetons ne permet d'acheter, de jouer ou de modifier le compte :
+ * ils ne servent qu'à lire la liste des jeux partagés dans la famille.
+ */
+export const steamFamilyTokens = pgTable('steam_family_tokens', {
+  steamid: text('steamid')
+    .primaryKey()
+    .references(() => users.steamid, { onDelete: 'cascade' }),
+  accessToken: text('access_token').notNull(),
+  accessExpiresAt: timestamp('access_expires_at', { withTimezone: true }),
+  refreshToken: text('refresh_token'),
+  familyGroupId: text('family_group_id'),
+  familyName: text('family_name'),
+  memberCount: integer('member_count').notNull().default(0),
+  gamesCount: integer('games_count').notNull().default(0),
+  lastSyncedAt: timestamp('last_synced_at', { withTimezone: true }),
+  lastError: text('last_error'),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
 export type DiscordUser = typeof discordUsers.$inferSelect;
 export type SteamLink = typeof steamLinks.$inferSelect;
 export type User = typeof users.$inferSelect;

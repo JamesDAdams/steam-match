@@ -41,6 +41,17 @@ Fonctionnement notable :
   heures avec : un jeu acheté sur le second compte s'affichait « 0 h » et
   étiqueté « Famille ». Seules les heures d'un compte famille sont ignorées,
   parce qu'elles appartiennent à quelqu'un d'autre.
+- **Bibliothèque familiale complète (jeton Steam)** : déclarer un compte famille
+  ne marche que si son profil est public. Pour un proche qui tient à rester
+  privé, le membre colle un jeton de **sa propre** session Steam
+  (`webapi_token`, ~24 h) dans Profil → Mes comptes : le site appelle
+  `IFamilyGroupsService/GetSharedLibraryApps`, qui renvoie **toute** la
+  bibliothèque partagée du groupe avec le propriétaire de chaque jeu — la clé
+  Web API, elle, renvoie 401 sur ce service. Les jeux entrent en `famille` (sans
+  heures, comme toujours), la liste est reprojetée par le cron horaire, et le
+  cookie `steamRefresh_steam` (champ optionnel) permet de renouveler l'accès
+  sans rien recoller. Voir `lib/steam-family.ts` et la table
+  `steam_family_tokens`.
 - **Visibilité** : la page Récap' et la page Sorties peuvent être publiques
   (réglages admin). Un visiteur non connecté voit des chiffres et un nombre de
   membres, **jamais** les pseudos Steam ni Discord.

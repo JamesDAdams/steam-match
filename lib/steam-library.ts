@@ -27,6 +27,29 @@ const BATCH = 200;
 
 export type GameSource = 'owned' | 'secondary' | 'family';
 
+/**
+ * Condition SQL d'UPSERT : garder la ligne existante seulement si son origine
+ * est plus fiable que celle qu'on insère.
+ *
+ * Hiérarchie : `owned` (3) > `secondary` (2) > `family` (1).
+ *
+ * POURQUOI : le même jeu peut venir de plusieurs comptes à la fois. Un jeu
+ * acheté sur le compte SECONDAIRE du membre est aussi souvent présent dans la
+ * bibliothèque familiale — et l'import famille, qui arrivait après, écrasait
+ * alors la ligne : origine « famille » et temps de jeu remis à 0, parce que les
+ * heures d'un compte famille ne sont pas les nôtres. Résultat visible : PEAK
+ * affiché « 0 h » et étiqueté « Famille » alors que le joueur y avait passé
+ * 97 h sur son second compte.
+ *
+ * Utilisée par `absorbLibrary` (comptes liés) et par l'import de la
+ * bibliothèque familiale complète (`lib/steam-family.ts`).
+ */
+export function keepExistingSource() {
+  const existing = sql`CASE owned_games.source WHEN 'owned' THEN 3 WHEN 'secondary' THEN 2 ELSE 1 END`;
+  const incoming = sql`CASE excluded.source WHEN 'owned' THEN 3 WHEN 'secondary' THEN 2 ELSE 1 END`;
+  return sql`${existing} > ${incoming}`;
+}
+
 export interface LibrarySyncResult {
   gamesCount: number;
   gamesVisible: boolean;
@@ -176,23 +199,7 @@ export async function absorbLibrary(
     );
 
   const valid = games.filter((g) => Number.isInteger(g.appid) && g.appid > 0);
-
-  // Hiérarchie des origines, de la plus fiable à la moins fiable :
-  //   'owned' (3) > 'secondary' (2) > 'family' (1).
-  //
-  // POURQUOI : le même jeu peut venir de plusieurs comptes à la fois. Un jeu
-  // acheté sur le compte SECONDAIRE du membre est aussi souvent présent dans
-  // la bibliothèque familiale — et l'import famille, qui arrive après, écrasait
-  // alors la ligne : origine « famille » et temps de jeu remis à 0, parce que
-  // les heures d'un compte famille ne sont pas les nôtres. Résultat visible :
-  // PEAK affiché « 0 h » et étiqueté « Famille » alors que le joueur y avait
-  // passé 97 h sur son second compte.
-  //
-  // On ne remplace donc une ligne que si l'origine entrante est au moins aussi
-  // fiable : famille → secondaire monte, secondaire → famille ne fait rien.
-  const existingRank = sql`CASE owned_games.source WHEN 'owned' THEN 3 WHEN 'secondary' THEN 2 ELSE 1 END`;
-  const incomingRank = sql`CASE excluded.source WHEN 'owned' THEN 3 WHEN 'secondary' THEN 2 ELSE 1 END`;
-  const keepExisting = sql`${existingRank} > ${incomingRank}`;
+  const keepExisting = keepExistingSource();
 
   for (let i = 0; i < valid.length; i += BATCH) {
     const slice = valid.slice(i, i + BATCH);

@@ -1,9 +1,14 @@
 import { requireSteam } from '../access.ts';
 import { getDb } from '../../db/index.ts';
-import { ownedGames, steamAccounts } from '../../db/schema.ts';
+import { ownedGames, steamAccounts, steamFamilyTokens } from '../../db/schema.ts';
 import { and, eq, sql } from 'drizzle-orm';
 import { getPlayerSummaries } from '../steam.ts';
 import { absorbLibrary } from '../steam-library.ts';
+import {
+  assertUsableToken,
+  importFamilyLibrary,
+  recordFamilyError,
+} from '../steam-family.ts';
 
 /**
  * /api/steam-accounts — comptes Steam secondaires et familiaux d'un membre.
@@ -93,9 +98,16 @@ export default async function handler(req: any, res: any) {
         ]),
       );
 
+      const [familyRow] = await db
+        .select()
+        .from(steamFamilyTokens)
+        .where(eq(steamFamilyTokens.steamid, owner))
+        .limit(1);
+
       return res.status(200).json({
         ok: true,
         maxAccounts: MAX_ACCOUNTS,
+        family: familyPayload(familyRow),
         accounts: accounts.map((a) => ({
           steamid: a.steamid,
           kind: a.kind === 'secondary' ? 'secondary' : 'family',
@@ -116,6 +128,83 @@ export default async function handler(req: any, res: any) {
     /* ── Ajout / resynchronisation ─────────────────────────────────── */
     if (method === 'POST') {
       const body = (req.body ?? {}) as Record<string, unknown>;
+
+      /* ── Bibliothèque familiale complète (jeton Steam) ──────────────
+       * Le seul moyen d'importer les jeux d'un proche qui garde son profil
+       * privé : son compte n'a rien à changer, c'est LE MEMBRE qui fournit
+       * un jeton de sa propre session Steam. */
+      if (typeof body.familyToken === 'string' || body.familyTokenSync) {
+        const raw = typeof body.familyToken === 'string' ? body.familyToken.trim() : '';
+
+        if (raw) {
+          let claims;
+          try {
+            claims = assertUsableToken(raw, owner);
+          } catch (err: any) {
+            return res.status(400).json({ error: err.message });
+          }
+
+          if (claims.expired) {
+            return res.status(400).json({
+              error:
+                'Ce jeton a déjà expiré. Recharge la page Steam et récupère-en un nouveau ' +
+                '(ils durent environ 24 h).',
+            });
+          }
+
+          const refresh =
+            typeof body.familyRefresh === 'string' ? body.familyRefresh.trim().replace(/^["']|["']$/g, '') : '';
+
+          await db
+            .insert(steamFamilyTokens)
+            .values({
+              steamid: owner,
+              accessToken: raw,
+              accessExpiresAt: claims.expiresAt,
+              refreshToken: refresh || null,
+              updatedAt: new Date(),
+            })
+            .onConflictDoUpdate({
+              target: [steamFamilyTokens.steamid],
+              set: {
+                accessToken: raw,
+                accessExpiresAt: claims.expiresAt,
+                // Un jeton de rafraîchissement déjà enregistré n'est pas effacé
+                // par un simple collage de jeton d'accès.
+                refreshToken: sql`COALESCE(${refresh || null}, steam_family_tokens.refresh_token)`,
+                lastError: null,
+                updatedAt: new Date(),
+              },
+            });
+        } else {
+          const [existing] = await db
+            .select({ steamid: steamFamilyTokens.steamid })
+            .from(steamFamilyTokens)
+            .where(eq(steamFamilyTokens.steamid, owner))
+            .limit(1);
+
+          if (!existing) {
+            return res
+              .status(400)
+              .json({ error: 'Aucun jeton enregistré : colle d’abord un jeton Steam.' });
+          }
+        }
+
+        try {
+          const result = await importFamilyLibrary(owner);
+          const [row] = await db
+            .select()
+            .from(steamFamilyTokens)
+            .where(eq(steamFamilyTokens.steamid, owner))
+            .limit(1);
+
+          return res.status(200).json({ ok: true, family: familyPayload(row) });
+        } catch (err: any) {
+          await recordFamilyError(owner, err.message);
+          // Le message de `JETON_EXPIRE` est déjà rédigé pour l'utilisateur.
+          return res.status(400).json({ error: err.message });
+        }
+      }
 
       // Resynchronisation d'un compte déjà lié.
       const resync = typeof body.steamid === 'string' ? body.steamid.trim() : '';
@@ -275,6 +364,27 @@ export default async function handler(req: any, res: any) {
 
     /* ── Retrait ───────────────────────────────────────────────────── */
     if (method === 'DELETE') {
+      // Retrait du jeton familial : ses jeux importés partent avec lui, sinon
+      // la ludothèque garderait des jeux que plus rien ne rafraîchit.
+      if (req.query?.family === '1' || (req.body ?? {}).family === true) {
+        await db.delete(steamFamilyTokens).where(eq(steamFamilyTokens.steamid, owner));
+        // On ne retire que les jeux venus du JETON : ceux des comptes famille
+        // déclarés à la main (source_steamid renseigné) restent en place.
+        await db.execute(sql`
+          DELETE FROM owned_games
+          WHERE steamid = ${owner}
+            AND source = 'family'
+            AND (
+              source_steamid IS NULL
+              OR source_steamid NOT IN (
+                SELECT steamid FROM steam_accounts
+                WHERE owner_steamid = ${owner} AND kind = 'family'
+              )
+            )
+        `);
+        return res.status(200).json({ ok: true, removed: true });
+      }
+
       const steamid = String((req.body ?? {}).steamid ?? req.query?.steamid ?? '').trim();
       if (!/^\d{17}$/.test(steamid)) {
         return res.status(400).json({ error: 'Compte Steam invalide.' });
@@ -303,4 +413,24 @@ export default async function handler(req: any, res: any) {
     console.error('[steam-accounts]', err);
     return res.status(500).json({ error: err.message });
   }
+}
+
+/**
+ * État du jeton « bibliothèque familiale », tel que l'affiche le profil.
+ * `null` quand le membre n'en a pas encore collé.
+ */
+function familyPayload(row?: typeof steamFamilyTokens.$inferSelect | null) {
+  if (!row) return null;
+  const expiresAt = row.accessExpiresAt ?? null;
+  return {
+    familyName: row.familyName,
+    familyGroupId: row.familyGroupId,
+    memberCount: row.memberCount,
+    gamesCount: row.gamesCount,
+    lastSyncedAt: row.lastSyncedAt,
+    lastError: row.lastError,
+    expiresAt,
+    expired: Boolean(expiresAt && expiresAt.getTime() <= Date.now()),
+    hasRefreshToken: Boolean(row.refreshToken),
+  };
 }

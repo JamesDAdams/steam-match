@@ -1,7 +1,8 @@
 import { getDb } from '../db/index.ts';
-import { steamAccounts, steamLinks, users } from '../db/schema.ts';
+import { steamAccounts, steamFamilyTokens, steamLinks, users } from '../db/schema.ts';
 import { eq } from 'drizzle-orm';
 import { absorbLibrary, syncOwnedLibrary } from './steam-library.ts';
+import { importFamilyLibrary, recordFamilyError } from './steam-family.ts';
 
 /**
  * Rafraîchissement périodique de TOUTES les ludothèques Steam :
@@ -16,7 +17,7 @@ import { absorbLibrary, syncOwnedLibrary } from './steam-library.ts';
  */
 
 export interface SteamSyncJobResult {
-  kind: 'main' | 'secondary' | 'family';
+  kind: 'main' | 'secondary' | 'family' | 'family-token';
   steamid: string;
   owner: string;
   ok: boolean;
@@ -33,7 +34,7 @@ export interface SteamSyncReport {
 }
 
 interface Job {
-  kind: 'main' | 'secondary' | 'family';
+  kind: 'main' | 'secondary' | 'family' | 'family-token';
   /** Compte Steam à interroger. */
   steamid: string;
   /** Membre auquel rattacher les jeux (identique pour un compte principal). */
@@ -66,6 +67,16 @@ export async function runSteamSync(
   // ── Comptes secondaires / famille déclarés ─────────────────────────
   const linked = await db.select().from(steamAccounts);
 
+  // ── Bibliothèques familiales complètes (jeton Steam) ───────────────
+  // Un seul membre du groupe suffit à lire toute la famille : les comptes
+  // privés des proches sont couverts sans qu'ils changent quoi que ce soit.
+  const familyTokens = await db
+    .select({
+      steamid: steamFamilyTokens.steamid,
+      lastSyncedAt: steamFamilyTokens.lastSyncedAt,
+    })
+    .from(steamFamilyTokens);
+
   const jobs: Job[] = [
     ...mains.map((m) => ({
       kind: 'main' as const,
@@ -78,6 +89,12 @@ export async function runSteamSync(
       steamid: a.steamid,
       owner: a.ownerSteamid,
       lastSyncAt: a.lastSyncedAt ?? null,
+    })),
+    ...familyTokens.map((t) => ({
+      kind: 'family-token' as const,
+      steamid: t.steamid,
+      owner: t.steamid,
+      lastSyncAt: t.lastSyncedAt ?? null,
     })),
   ];
 
@@ -110,6 +127,16 @@ export async function runSteamSync(
         });
         if (r.empty) failed++;
         else handled++;
+      } else if (job.kind === 'family-token') {
+        const r = await importFamilyLibrary(job.steamid);
+        results.push({
+          kind: job.kind,
+          steamid: job.steamid,
+          owner: job.owner,
+          ok: true,
+          gamesCount: r.gamesCount,
+        });
+        handled++;
       } else {
         const { count } = await absorbLibrary(job.owner, job.steamid, job.kind);
         await db
@@ -136,7 +163,9 @@ export async function runSteamSync(
       });
 
       // On mémorise l'échec sur le compte lié pour l'afficher dans le profil.
-      if (job.kind !== 'main') {
+      if (job.kind === 'family-token') {
+        await recordFamilyError(job.steamid, err?.message ?? String(err)).catch(() => undefined);
+      } else if (job.kind !== 'main') {
         await db
           .update(steamAccounts)
           .set({ lastError: (err?.message ?? String(err)).slice(0, 300), lastSyncedAt: new Date() })

@@ -333,6 +333,26 @@ const statements = [
      payload    jsonb NOT NULL,
      fetched_at timestamp with time zone NOT NULL DEFAULT now()
    )`,
+
+  // ── Jeton Steam pour toute la bibliothèque familiale ───────────────
+  // IFamilyGroupsService/GetSharedLibraryApps exige un access_token de
+  // session navigateur (la clé Web API renvoie 401). Le membre colle le sien
+  // une fois : on lit alors TOUTE la bibliothèque familiale, y compris les
+  // jeux d'un proche qui garde son profil privé.
+  `CREATE TABLE IF NOT EXISTS steam_family_tokens (
+     steamid           text PRIMARY KEY NOT NULL
+       REFERENCES users(steamid) ON DELETE CASCADE,
+     access_token      text NOT NULL,
+     access_expires_at timestamp with time zone,
+     refresh_token     text,
+     family_group_id   text,
+     family_name       text,
+     member_count      integer NOT NULL DEFAULT 0,
+     games_count       integer NOT NULL DEFAULT 0,
+     last_synced_at    timestamp with time zone,
+     last_error        text,
+     updated_at        timestamp with time zone NOT NULL DEFAULT now()
+   )`,
 ];
 
 for (const [i, stmt] of statements.entries()) {
