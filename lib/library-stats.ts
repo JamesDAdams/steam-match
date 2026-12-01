@@ -94,8 +94,12 @@ export function summarize(steam: SteamRow[], external: ExternalRow[]): LibrarySu
   const byKey = new Map<string, { minutes: number }>();
   let totalMinutes = 0;
   let playedGames = 0;
-  let family = 0;
-  let secondary = 0;
+
+  // Les compteurs d'origine portent sur les LIGNES, pas sur les titres : le
+  // profil affiche « 853 famille · 107 secondaire » en comptant chaque jeu,
+  // même si deux lignes partagent un titre.
+  const family = steam.filter((game) => game.source === 'family').length;
+  const secondary = steam.filter((game) => game.source === 'secondary').length;
 
   for (const game of steam) {
     const key = titleKey(game.name || `app-${game.steamid}`);
@@ -103,8 +107,6 @@ export function summarize(steam: SteamRow[], external: ExternalRow[]): LibrarySu
     byKey.set(key, { minutes: game.minutes });
     totalMinutes += game.minutes;
     if (game.minutes > 0) playedGames += 1;
-    if (game.source === 'family') family += 1;
-    else if (game.source === 'secondary') secondary += 1;
   }
 
   const gogGames = external.filter((g) => g.platform === 'gog').length;
