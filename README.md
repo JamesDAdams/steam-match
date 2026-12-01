@@ -52,6 +52,15 @@ Fonctionnement notable :
   cookie `steamRefresh_steam` (champ optionnel) permet de renouveler l'accès
   sans rien recoller. Voir `lib/steam-family.ts` et la table
   `steam_family_tokens`.
+- **Export manuel d'un profil privé** : quand un compte lié est privé, le profil
+  ouvre une fenêtre « Importer la liste des jeux ». Un script fourni
+  (`public/bastion-steam-export.user.js`, Tampermonkey/Violentmonkey) ajoute un
+  bouton sur les profils Steam : il lit la page « Jeux » (`rgGames`, ou l'export
+  XML) et copie la liste. Le propriétaire du compte la colle, et
+  `/api/steam-accounts` l'importe telle quelle (`parseGameExport` +
+  `importGamesList`) — aucun appel Steam, donc aucune confidentialité à changer.
+  L'import ajoute sans jamais supprimer : un export partiel ne fait pas perdre
+  de jeux.
 - **Visibilité** : la page Récap' et la page Sorties peuvent être publiques
   (réglages admin). Un visiteur non connecté voit des chiffres et un nombre de
   membres, **jamais** les pseudos Steam ni Discord.
@@ -183,6 +192,7 @@ netlify/functions api.ts (routeur) + tâches planifiées *-cron.ts
 src/              application Vue (views, composants, lib partagée)
 scripts/          migrations, vérifications, tests manuels
 server/           serveur de développement
+public/           fichiers statiques, dont bastion-steam-export.user.js
 ```
 
 ## Performance et référencement

@@ -50,9 +50,29 @@ export interface TokenClaims {
   expired: boolean;
 }
 
+/**
+ * Nettoie ce que le membre colle.
+ *
+ * On accepte trois formes, parce que la plus simple à obtenir n'est pas la plus
+ * connue :
+ *   - le jeton brut (`eyJ…`) ;
+ *   - une URL d'appel complète copiée depuis l'onglet Réseau, qui contient
+ *     `?access_token=…` — c'est LA méthode fiable, la requête
+ *     `GetSharedLibraryApps` de la page Steam est toujours là ;
+ *   - une valeur entre guillemets (copiée depuis du JSON).
+ */
+export function normalizeTokenInput(raw: string): string {
+  let value = String(raw ?? '').trim().replace(/^["']|["']$/g, '');
+
+  const fromUrl = /[?&]access_token=([^&\s"']+)/.exec(value);
+  if (fromUrl) value = decodeURIComponent(fromUrl[1]);
+
+  return value.replace(/^["']|["']$/g, '').trim();
+}
+
 /** Décode le JWT sans vérifier la signature : on ne fait que lire `sub` / `exp`. */
 export function decodeWebapiToken(raw: string): TokenClaims {
-  const token = raw.trim().replace(/^["']|["']$/g, '');
+  const token = normalizeTokenInput(raw);
   const parts = token.split('.');
   if (parts.length !== 3) return { steamid: null, expiresAt: null, expired: true };
 
@@ -75,7 +95,7 @@ export function decodeWebapiToken(raw: string): TokenClaims {
 
 /** Le jeton n'est pas un JWT exploitable : on le refuse tout de suite. */
 export function assertUsableToken(raw: string, expectedSteamid: string): TokenClaims {
-  const token = raw.trim().replace(/^["']|["']$/g, '');
+  const token = normalizeTokenInput(raw);
   if (!token) throw new Error('Jeton vide.');
 
   const claims = decodeWebapiToken(token);

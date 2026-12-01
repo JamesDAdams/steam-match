@@ -3,10 +3,11 @@ import { getDb } from '../../db/index.ts';
 import { ownedGames, steamAccounts, steamFamilyTokens } from '../../db/schema.ts';
 import { and, eq, sql } from 'drizzle-orm';
 import { getPlayerSummaries } from '../steam.ts';
-import { absorbLibrary } from '../steam-library.ts';
+import { absorbLibrary, importGamesList, parseGameExport } from '../steam-library.ts';
 import {
   assertUsableToken,
   importFamilyLibrary,
+  normalizeTokenInput,
   recordFamilyError,
 } from '../steam-family.ts';
 
@@ -134,7 +135,8 @@ export default async function handler(req: any, res: any) {
        * privé : son compte n'a rien à changer, c'est LE MEMBRE qui fournit
        * un jeton de sa propre session Steam. */
       if (typeof body.familyToken === 'string' || body.familyTokenSync) {
-        const raw = typeof body.familyToken === 'string' ? body.familyToken.trim() : '';
+        const raw =
+          typeof body.familyToken === 'string' ? normalizeTokenInput(body.familyToken) : '';
 
         if (raw) {
           let claims;
@@ -153,7 +155,12 @@ export default async function handler(req: any, res: any) {
           }
 
           const refresh =
-            typeof body.familyRefresh === 'string' ? body.familyRefresh.trim().replace(/^["']|["']$/g, '') : '';
+            typeof body.familyRefresh === 'string'
+              ? body.familyRefresh
+                  .trim()
+                  .replace(/^["']|["']$/g, '')
+                  .replace(/^steamRefresh_steam=/, '')
+              : '';
 
           await db
             .insert(steamFamilyTokens)
@@ -204,6 +211,112 @@ export default async function handler(req: any, res: any) {
           // Le message de `JETON_EXPIRE` est déjà rédigé pour l'utilisateur.
           return res.status(400).json({ error: err.message });
         }
+      }
+
+      /* ── Liste collée à la main (profil privé) ────────────────────────
+       * Un profil privé ne peut pas être lu par l'API. Le propriétaire (ou un
+       * ami qui a accès à sa bibliothèque) exporte la liste avec le script
+       * `bastion-steam-export.user.js`, la colle ici, et on l'importe telle
+       * quelle. Aucune requête Steam n'est faite : la liste EST la source. */
+      if (typeof body.gamesText === 'string' && body.gamesText.trim()) {
+        // Le champ accepte aussi un lien de profil : on le résout comme pour
+        // l'ajout classique.
+        const parsedId = parseSteamId(String(body.steamid ?? ''));
+        let steamid = parsedId.steamid ?? null;
+        if (!steamid && parsedId.vanity) steamid = await resolveVanity(parsedId.vanity);
+        if (!steamid) {
+          return res.status(400).json({
+            error:
+              'Compte Steam introuvable. Indique son SteamID64 (17 chiffres) ou colle ' +
+              'le lien de son profil.',
+          });
+        }
+        if (steamid === owner) {
+          return res.status(400).json({
+            error: 'C’est déjà ton compte principal, synchronisé automatiquement.',
+          });
+        }
+
+        const parsed = parseGameExport(body.gamesText);
+        if (parsed.steamid && parsed.steamid !== steamid) {
+          return res.status(400).json({
+            error:
+              'Cette liste vient d’un autre compte Steam (' +
+              parsed.steamid +
+              ') que celui déclaré. Vérifie le profil exporté.',
+          });
+        }
+        if (parsed.games.length === 0) {
+          return res.status(400).json({
+            error:
+              'Aucun jeu lisible dans cette liste. Colle l’export complet du script ' +
+              '(il commence par {"format":"lbdg-steam-library"…).',
+          });
+        }
+        if (parsed.games.length > 20_000) {
+          return res.status(400).json({ error: 'Cette liste est trop longue (20 000 jeux max).' });
+        }
+
+        const kind = body.kind === 'secondary' ? 'secondary' : 'family';
+
+        const linked = await db
+          .select({ steamid: steamAccounts.steamid })
+          .from(steamAccounts)
+          .where(eq(steamAccounts.ownerSteamid, owner));
+        const already = linked.some((a) => a.steamid === steamid);
+        if (!already && linked.length >= MAX_ACCOUNTS) {
+          return res
+            .status(400)
+            .json({ error: `Tu ne peux pas lier plus de ${MAX_ACCOUNTS} comptes.` });
+        }
+
+        let personaName: string | null = null;
+        let avatarUrl: string | null = null;
+        try {
+          const summary = (await getPlayerSummaries([steamid])).get(steamid);
+          personaName = summary?.personaName ?? null;
+          avatarUrl = summary?.avatarUrl ?? null;
+        } catch {
+          /* pseudo facultatif */
+        }
+
+        const { count } = await importGamesList(owner, steamid, kind, parsed.games);
+
+        await db
+          .insert(steamAccounts)
+          .values({
+            ownerSteamid: owner,
+            steamid,
+            kind,
+            personaName,
+            avatarUrl,
+            gamesCount: count,
+            lastSyncedAt: new Date(),
+          })
+          .onConflictDoUpdate({
+            target: [steamAccounts.ownerSteamid, steamAccounts.steamid],
+            set: {
+              kind,
+              personaName,
+              avatarUrl,
+              gamesCount: count,
+              lastSyncedAt: new Date(),
+              lastError: null,
+            },
+          });
+
+        return res.status(201).json({
+          ok: true,
+          account: {
+            steamid,
+            kind,
+            personaName,
+            avatarUrl,
+            gamesCount: count,
+            lastSyncedAt: new Date(),
+            profileUrl: `https://steamcommunity.com/profiles/${steamid}`,
+          },
+        });
       }
 
       // Resynchronisation d'un compte déjà lié.
@@ -358,7 +471,9 @@ export default async function handler(req: any, res: any) {
             set: { kind, lastError: err.message },
           });
 
-        return res.status(400).json({ error: err.message });
+        // `steamid` + `kind` permettent au profil d'ouvrir la fenêtre
+        // « Importer une liste » (profil privé) sur ce compte précis.
+        return res.status(400).json({ error: err.message, steamid, kind });
       }
     }
 

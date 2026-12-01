@@ -166,6 +166,172 @@ export async function syncOwnedLibrary(
   };
 }
 
+/** Jeu d'une liste collée à la main (export du script navigateur). */
+export interface ImportedGame {
+  appid: number;
+  name?: string | null;
+  /** Heures relevées sur le profil exporté. */
+  hours?: number | null;
+}
+
+/** AppID plausible : les identifiants Steam tiennent tous dans cet intervalle. */
+function plausibleAppid(value: number): boolean {
+  return Number.isInteger(value) && value > 0 && value < 3_000_000_000;
+}
+
+/**
+ * Lit un export collé par le membre.
+ *
+ * Trois formats acceptés, du plus riche au plus pauvre :
+ *   1. le JSON du script (`{ steamid, games: [{ appid, name, hours }] }`) ;
+ *   2. un JSON maison — tableau d'objets, tableau de nombres, ou `{ games }` ;
+ *   3. du texte : un jeu par ligne, `appid`, `appid<TAB>nom`, `appid;nom` ou
+ *      `appid,nom`.
+ *
+ * On ne lève jamais d'exception sur une ligne douteuse : on l'ignore et on
+ * renvoie ce qu'on a compris, pour laisser le serveur refuser proprement un
+ * collage vide.
+ */
+export function parseGameExport(raw: string): {
+  steamid: string | null;
+  games: ImportedGame[];
+} {
+  const text = String(raw ?? '').trim();
+  if (!text) return { steamid: null, games: [] };
+
+  const push = (list: ImportedGame[], entry: ImportedGame) => {
+    if (!plausibleAppid(entry.appid)) return;
+    if (list.some((g) => g.appid === entry.appid)) return;
+    list.push(entry);
+  };
+
+  // ── JSON ────────────────────────────────────────────────────────────
+  if (text.startsWith('{') || text.startsWith('[') || text.startsWith('"')) {
+    try {
+      const data = JSON.parse(text);
+      const list: ImportedGame[] = [];
+      const steamid =
+        data && !Array.isArray(data) && typeof data.steamid === 'string' && /^\d{17}$/.test(data.steamid)
+          ? data.steamid
+          : null;
+
+      const source: unknown[] = Array.isArray(data)
+        ? data
+        : Array.isArray(data?.games)
+          ? data.games
+          : Array.isArray(data?.appids)
+            ? data.appids
+            : [];
+
+      for (const item of source) {
+        if (typeof item === 'number' || typeof item === 'string') {
+          push(list, { appid: Number(item) });
+        } else if (item && typeof item === 'object') {
+          const g = item as any;
+          push(list, {
+            appid: Number(g.appid ?? g.appId ?? g.appID ?? 0),
+            name: g.name ? String(g.name) : null,
+            hours: Number.isFinite(Number(g.hours)) ? Number(g.hours) : null,
+          });
+        }
+      }
+      return { steamid, games: list };
+    } catch {
+      /* pas du JSON : on tente le texte brut */
+    }
+  }
+
+  // ── Texte : une ligne par jeu, « appid » puis le nom s'il y en a un ──
+  const list: ImportedGame[] = [];
+  for (const line of text.split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith('#')) continue;
+
+    // L'AppID est toujours en tête, suivi d'un espace, d'une tabulation ou
+    // d'un séparateur : « 440 », « 440<TAB>Team Fortress 2 »,
+    // « 440, Team Fortress 2 », « 440;12h ».
+    const match = /^(\d{1,10})(?:\s*[\t;,|]\s*|\s+)?(.*)$/.exec(trimmed);
+    if (!match) continue;
+
+    const appid = Number(match[1]);
+    if (!plausibleAppid(appid)) continue;
+
+    let tail = match[2].trim();
+    // Les heures ne sont reconnues que si elles sont explicites (« 12 h »,
+    // « 3.5h ») : un nombre en fin de titre (« Counter-Strike 2 ») n'en est pas.
+    let hours: number | null = null;
+    const hoursMatch = /([\d]+(?:[.,]\d+)?)\s*(?:h|heures)$/i.exec(tail);
+    if (hoursMatch) {
+      hours = Number(hoursMatch[1].replace(',', '.'));
+      tail = tail.slice(0, hoursMatch.index).trim();
+    }
+
+    // Séparateur orphelin en fin de ligne : « 730, Counter-Strike 2, ».
+    const name = tail.replace(/[;,|]+\s*$/, '').trim();
+    push(list, { appid, name: name || null, hours });
+  }
+
+  return { steamid: null, games: list };
+}
+
+/**
+ * Importe une liste de jeux fournie à la main (profil privé).
+ *
+ * Différence avec `absorbLibrary` : Steam n'est pas interrogé, la liste vient
+ * du navigateur du membre. Comme on ne peut pas savoir si l'export est complet,
+ * on AJOUTE sans jamais supprimer — perdre des jeux serait pire que d'en garder
+ * un de trop.
+ */
+export async function importGamesList(
+  ownerSteamid: string,
+  sourceSteamid: string,
+  kind: Exclude<GameSource, 'owned'>,
+  games: ImportedGame[],
+): Promise<{ count: number }> {
+  const db = getDb();
+  const valid = games.filter((g) => plausibleAppid(g.appid));
+  if (valid.length === 0) return { count: 0 };
+
+  const now = new Date();
+  const keepExisting = keepExistingSource();
+
+  for (let i = 0; i < valid.length; i += BATCH) {
+    const slice = valid.slice(i, i + BATCH);
+
+    await db
+      .insert(ownedGames)
+      .values(
+        slice.map((g) => ({
+          steamid: ownerSteamid,
+          appid: g.appid,
+          // Les heures d'un compte famille ne sont pas les nôtres ; celles d'un
+          // compte secondaire le sont, on les reprend quand l'export les donne.
+          playtimeForever:
+            kind === 'family' ? 0 : Math.max(0, Math.round((Number(g.hours) || 0) * 60)),
+          playtime2Weeks: 0,
+          source: kind,
+          sourceSteamid,
+          lastPlayedAt: null,
+          updatedAt: now,
+        })),
+      )
+      .onConflictDoUpdate({
+        target: [ownedGames.steamid, ownedGames.appid],
+        set: {
+          playtimeForever: sql`CASE WHEN ${keepExisting} THEN owned_games.playtime_forever ELSE excluded.playtime_forever END`,
+          playtime2Weeks: sql`CASE WHEN ${keepExisting} THEN owned_games.playtime_2weeks ELSE excluded.playtime_2weeks END`,
+          source: sql`CASE WHEN ${keepExisting} THEN owned_games.source ELSE excluded.source END`,
+          sourceSteamid: sql`CASE WHEN ${keepExisting} THEN owned_games.source_steamid ELSE excluded.source_steamid END`,
+          updatedAt: now,
+        },
+      });
+  }
+
+  await seedCacheAndQueue(valid.map((g) => ({ appid: g.appid, name: g.name ?? undefined })));
+
+  return { count: valid.length };
+}
+
 /**
  * Aspire la ludothèque d'un compte lié (secondaire ou famille) sous le compte
  * du membre, en conservant l'origine de chaque jeu.

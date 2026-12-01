@@ -387,8 +387,19 @@ async function removeFamilyToken() {
 }
 
 /** Extrait lisible de la procédure, copiable en un clic dans la console Steam. */
+/**
+ * Ligne à coller dans la console Steam.
+ *
+ * Elle relit la page d'accueil du magasin (même origine, donc mêmes cookies) :
+ * la page « Gestion de la famille » ne contient AUCUNE configuration
+ * `#application_config`, d'où un `undefined` avec la version naïve. Le jeton est
+ * dans l'attribut `data-store_user_config`, encodé en HTML (`&quot;`).
+ */
 const STEAM_TOKEN_SNIPPET =
-  "copy(JSON.parse(document.querySelector('#application_config').dataset.store_user_config).webapi_token)";
+  '(async()=>{const h=await(await fetch("/",{credentials:"include"})).text();' +
+  'const t=h.match(/webapi_token(?:&quot;|")\\s*:\\s*(?:&quot;|")([A-Za-z0-9._-]+)/)?.[1];' +
+  'console.log(t||"Aucun jeton : es-tu bien connecté sur store.steampowered.com ?");' +
+  'try{copy(t)}catch{}})()';
 
 async function copySteamSnippet() {
   try {
@@ -418,6 +429,15 @@ async function addAccount() {
     await Promise.all([loadAccounts(), load()]);
   } catch (e: any) {
     accountError.value = e.message ?? 'Ajout impossible.';
+    // Profil privé : on propose immédiatement l'export manuel, plutôt que de
+    // laisser le membre devant une erreur sans issue.
+    if (/priv[éeé]/i.test(e.message ?? '') && e.data?.steamid) {
+      openExportModal({
+        steamid: e.data.steamid,
+        kind: e.data.kind === 'secondary' ? 'secondary' : 'family',
+        name: null,
+      });
+    }
     await loadAccounts();
   } finally {
     accountBusy.value = null;
@@ -436,9 +456,77 @@ async function resyncAccount(a: AccountRow) {
     await Promise.all([loadAccounts(), load()]);
   } catch (e: any) {
     accountError.value = e.message ?? 'Synchronisation impossible.';
+    if (/priv[éeé]/i.test(e.message ?? '')) {
+      openExportForAccount({ steamid: a.steamid, kind: a.kind === 'secondary' ? 'secondary' : 'family', personaName: a.personaName });
+    }
     await loadAccounts();
   } finally {
     accountBusy.value = null;
+  }
+}
+
+/* ── Profil privé : import d'une liste exportée ─────────────────────── */
+
+/** Compte ciblé par la fenêtre « Importer une liste ». */
+interface ExportTarget {
+  steamid: string;
+  kind: 'family' | 'secondary';
+  name?: string | null;
+}
+
+const exportTarget = ref<ExportTarget | null>(null);
+const exportText = ref('');
+const exportBusy = ref(false);
+const exportError = ref<string | null>(null);
+const exportMessage = ref<string | null>(null);
+const exportHelpOpen = ref(false);
+
+const EXPORT_SCRIPT_URL = '/bastion-steam-export.user.js';
+
+function openExportModal(target: ExportTarget) {
+  exportTarget.value = target;
+  exportText.value = '';
+  exportError.value = null;
+  exportMessage.value = null;
+}
+
+function closeExportModal() {
+  if (exportBusy.value) return;
+  exportTarget.value = null;
+}
+
+/** Ouvre la fenêtre sur un compte déjà lié (bouton « Importer une liste »). */
+function openExportForAccount(a: { steamid: string; kind: 'family' | 'secondary'; personaName?: string | null }) {
+  openExportModal({ steamid: a.steamid, kind: a.kind, name: a.personaName ?? null });
+}
+
+async function importExportedList() {
+  if (!exportTarget.value || exportBusy.value) return;
+  exportError.value = null;
+  exportMessage.value = null;
+
+  if (!exportText.value.trim()) {
+    exportError.value = 'Colle d’abord la liste exportée.';
+    return;
+  }
+
+  exportBusy.value = true;
+  try {
+    const r = await apiPost<{ account: LinkedAccount }>('/api/steam-accounts', {
+      steamid: exportTarget.value.steamid,
+      kind: exportTarget.value.kind,
+      gamesText: exportText.value,
+    });
+    exportMessage.value = `${r.account.gamesCount} jeu(x) importé(s).`;
+    exportText.value = '';
+    await Promise.all([loadAccounts(), load()]);
+    setTimeout(() => {
+      if (!exportBusy.value) exportTarget.value = null;
+    }, 900);
+  } catch (e: any) {
+    exportError.value = e.message ?? 'Import impossible.';
+  } finally {
+    exportBusy.value = false;
   }
 }
 
@@ -1508,6 +1596,13 @@ onUnmounted(() => {
           <p class="mt-2 text-[11px] text-fg-faint">
             Le profil Steam doit être <strong class="text-fg-muted">public</strong> et la
             liste de jeux visible. {{ accounts.length }}/{{ maxAccounts }} comptes liés.
+            <button
+              type="button"
+              class="ml-1 underline decoration-dotted text-brand transition hover:text-fg-strong"
+              @click="openExportModal({ steamid: '', kind: accountKind, name: null })"
+            >
+              Profil privé ? Importer une liste
+            </button>
           </p>
         </div>
 
@@ -1592,10 +1687,13 @@ onUnmounted(() => {
             <div class="mt-2 space-y-2 text-[11px] leading-relaxed text-fg-muted">
               <p>
                 1. Connecte-toi sur <strong class="text-fg">store.steampowered.com</strong>
-                avec le compte Steam lié à ce profil, puis ouvre
-                <strong class="text-fg">Compte → Gestion de la famille</strong>.
+                avec le compte Steam lié à ce profil — n’importe quelle page du magasin
+                fait l’affaire (la page « Gestion de la famille » marche aussi).
               </p>
-              <p>2. Ouvre la console du navigateur (<kbd>F12</kbd>) et colle cette ligne :</p>
+              <p>
+                2. Ouvre la console du navigateur (<kbd>F12</kbd> → onglet
+                <em>Console</em>) et colle cette ligne, puis <kbd>Entrée</kbd> :
+              </p>
               <div class="flex items-start gap-2">
                 <code class="flex-1 overflow-x-auto rounded bg-app-surface2 p-2 text-[10px] text-fg">{{
                   STEAM_TOKEN_SNIPPET
@@ -1608,8 +1706,17 @@ onUnmounted(() => {
                 </button>
               </div>
               <p>
-                3. Le jeton est dans le presse-papiers : colle-le ci-dessus, puis
-                « Importer ».
+                3. Le jeton s’affiche dans la console et part dans le presse-papiers :
+                colle-le ci-dessus, puis « Importer ».
+              </p>
+              <p class="text-fg-faint">
+                Si la console affiche <code class="text-fg-muted">undefined</code> : tu
+                n’es pas connecté sur le magasin, ou le navigateur bloque le
+                presse-papiers — le jeton est de toute façon écrit juste au-dessus, tu
+                peux le copier à la main. Autre méthode : <kbd>F12</kbd> → onglet
+                <em>Réseau</em>, filtre <code class="text-fg-muted">GetSharedLibraryApps</code>,
+                et copie la valeur de <code class="text-fg-muted">access_token</code> dans
+                l’URL de la requête.
               </p>
               <p class="text-fg-faint">
                 Il ne permet que de <strong class="text-fg-muted">lire</strong> la liste des
@@ -2224,5 +2331,99 @@ onUnmounted(() => {
         </template>
       </p>
     </template>
+
+    <!-- Fenêtre « profil privé » : import d'une liste exportée -->
+    <div
+      v-if="exportTarget"
+      class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/60 p-4 sm:items-center"
+      @click.self="closeExportModal"
+    >
+      <div class="card w-full max-w-xl">
+        <div class="flex items-start justify-between gap-3">
+          <div>
+            <h2 class="font-semibold text-fg-strong">Importer la liste des jeux</h2>
+            <p class="mt-1 text-xs text-fg-muted">
+              Ce profil Steam est privé : le site ne peut pas lire sa ludothèque. Son
+              propriétaire peut l’exporter en trois clics, sans rien rendre public.
+            </p>
+          </div>
+          <button
+            class="rounded px-2 py-1 text-xs text-fg-faint transition hover:bg-app-surface2 hover:text-fg-strong"
+            @click="closeExportModal"
+          >
+            ✕
+          </button>
+        </div>
+
+        <ol class="mt-4 space-y-3 text-xs leading-relaxed text-fg-muted">
+          <li>
+            <span class="font-medium text-fg-strong">1.</span> Installe le script
+            <a
+              :href="EXPORT_SCRIPT_URL"
+              target="_blank"
+              rel="noopener"
+              class="text-brand underline decoration-dotted"
+            >
+              bastion-steam-export.user.js
+            </a>
+            <span class="text-fg-faint"> (Tampermonkey / Violentmonkey)</span> — ou envoie
+            ce lien à ton ami s’il préfère le faire lui-même.
+          </li>
+          <li>
+            <span class="font-medium text-fg-strong">2.</span> Ouvre le profil Steam du
+            compte concerné et clique sur le bouton bleu
+            <span class="badge bg-brand-soft text-brand">Exporter les jeux (lbdg.eu)</span>
+            en bas à droite. La liste part dans le presse-papiers.
+          </li>
+          <li>
+            <span class="font-medium text-fg-strong">3.</span> Colle-la ci-dessous.
+          </li>
+        </ol>
+
+        <p class="mt-3 rounded-lg bg-app-elevated p-2 text-[11px] text-fg-faint">
+          Si le profil est privé <em>pour tout le monde</em>, seul son propriétaire peut
+          l’exporter (le script lit la page « Jeux », qui ne s’affiche que pour lui) —
+          envoie-lui le lien du script, il n’a aucun mot de passe à donner.
+        </p>
+
+        <label class="mt-4 block text-xs font-medium text-fg-muted">
+          Compte Steam concerné
+        </label>
+        <input
+          v-model="exportTarget.steamid"
+          type="text"
+          inputmode="numeric"
+          class="input mt-1 w-full font-mono text-xs"
+          placeholder="76561198… (SteamID64) ou lien de profil"
+        />
+
+        <label class="mt-3 block text-xs font-medium text-fg-muted">
+          Liste exportée
+        </label>
+        <textarea
+          v-model="exportText"
+          rows="6"
+          spellcheck="false"
+          class="input mt-1 w-full font-mono text-[11px]"
+          placeholder='{"format":"lbdg-steam-library", …}  — ou une liste « appid nom » par ligne'
+        />
+
+        <div class="mt-3 flex flex-wrap items-center gap-2">
+          <button class="btn-primary text-sm" :disabled="exportBusy" @click="importExportedList">
+            {{ exportBusy ? 'Import…' : 'Importer' }}
+          </button>
+          <button
+            class="rounded px-2 py-1 text-xs text-fg-muted transition hover:bg-app-surface2 hover:text-fg-strong disabled:opacity-50"
+            :disabled="exportBusy"
+            @click="closeExportModal"
+          >
+            Annuler
+          </button>
+        </div>
+
+        <p v-if="exportError" class="mt-2 text-xs text-danger">{{ exportError }}</p>
+        <p v-else-if="exportMessage" class="mt-2 text-xs text-ok">{{ exportMessage }}</p>
+      </div>
+    </div>
   </div>
 </template>
