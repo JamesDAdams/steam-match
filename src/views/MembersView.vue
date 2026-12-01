@@ -26,9 +26,26 @@ interface Member {
   statsVisible: boolean;
 }
 
+/**
+ * Compte du site qui n'est pas (ou plus) sur le serveur Discord.
+ * Renvoyé uniquement aux admins : c'est un outil de suivi, pas un annuaire.
+ */
+interface Outsider {
+  discordId: string;
+  name: string;
+  avatarUrl: string | null;
+  isAdmin: boolean;
+  lastLoginAt: string | null;
+  steamid: string | null;
+  personaName: string | null;
+  gamesCount: number | null;
+  totalMinutes: number | null;
+}
+
 const loading = ref(true);
 const error = ref<string | null>(null);
 const members = ref<Member[]>([]);
+const outsiders = ref<Outsider[]>([]);
 const withSteam = ref(0);
 const search = ref('');
 /** Visiteur non connecté : l'annuaire est public, les chiffres non. */
@@ -47,10 +64,14 @@ const filtered = computed(() => {
 async function load() {
   loading.value = true;
   try {
-    const r = await apiGet<{ members: Member[]; withSteam: number; viewer?: string }>(
-      '/api/members',
-    );
+    const r = await apiGet<{
+      members: Member[];
+      outsiders?: Outsider[];
+      withSteam: number;
+      viewer?: string;
+    }>('/api/members');
     members.value = r.members ?? [];
+    outsiders.value = r.outsiders ?? [];
     withSteam.value = r.withSteam ?? 0;
     anonymous.value = r.viewer === 'anonymous';
     error.value = null;
@@ -145,5 +166,64 @@ onMounted(load);
     <div v-else class="card py-10 text-center text-fg-muted">
       Aucun membre ne correspond à cette recherche.
     </div>
+
+    <!-- Hors serveur : visible par les admins seulement -->
+    <section v-if="outsiders.length" class="mt-10">
+      <div class="mb-3 flex flex-wrap items-end gap-2">
+        <div>
+          <h2 class="font-display text-xl font-bold text-fg-strong">
+            Comptes sans présence sur le serveur
+          </h2>
+          <p class="mt-1 text-xs text-fg-muted">
+            Ces personnes se sont connectées au site mais ne sont pas (ou plus) membres du
+            serveur Discord. Section visible par les administrateurs uniquement.
+          </p>
+        </div>
+        <span class="badge ml-auto bg-gold-soft text-gold">admin</span>
+      </div>
+
+      <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <router-link
+          v-for="o in outsiders"
+          :key="o.discordId"
+          :to="`/membres/${o.discordId}`"
+          class="card flex items-center gap-3 border-dashed p-3 opacity-90 transition hover:border-brand/50 hover:opacity-100"
+        >
+          <img
+            v-if="o.avatarUrl"
+            :src="o.avatarUrl"
+            :alt="o.name"
+            class="h-12 w-12 shrink-0 rounded-full object-cover grayscale"
+            loading="lazy"
+          />
+          <div
+            v-else
+            class="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-app-surface2 text-sm font-semibold text-fg-muted"
+          >
+            {{ o.name.charAt(0).toUpperCase() }}
+          </div>
+
+          <div class="min-w-0 flex-1">
+            <p class="flex items-center gap-2 truncate text-sm font-medium text-fg-strong">
+              <span class="truncate">{{ o.name }}</span>
+              <span v-if="o.isAdmin" class="badge bg-gold-soft text-gold">admin</span>
+            </p>
+            <p v-if="o.personaName" class="truncate text-[11px] text-fg-faint">
+              Steam : {{ o.personaName }}
+            </p>
+            <p v-else class="text-[11px] text-fg-faint">Compte Steam non relié</p>
+            <p class="mt-0.5 text-[11px] text-fg-muted">
+              <template v-if="o.lastLoginAt">
+                Vu le {{ new Date(o.lastLoginAt).toLocaleDateString('fr-FR') }}
+              </template>
+              <template v-else>Aucune connexion enregistrée</template>
+              <template v-if="o.gamesCount !== null">
+                · {{ o.gamesCount }} jeu{{ o.gamesCount > 1 ? 'x' : '' }}
+              </template>
+            </p>
+          </div>
+        </router-link>
+      </div>
+    </section>
   </div>
 </template>

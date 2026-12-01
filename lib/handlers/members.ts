@@ -444,6 +444,7 @@ export default async function handler(req: any, res: any) {
         isAdmin: discordUsers.isAdmin,
         gamesPublic: discordUsers.gamesPublic,
         profilePublic: discordUsers.profilePublic,
+        lastLoginAt: discordUsers.lastLoginAt,
       })
       .from(discordUsers);
 
@@ -550,10 +551,46 @@ export default async function handler(req: any, res: any) {
       return a.name.localeCompare(b.name, 'fr');
     });
 
+    // Comptes du site qui ne sont pas (ou plus) sur le serveur Discord.
+    // Réservé aux admins : c'est un outil de suivi, pas un annuaire public.
+    const outsiders: {
+      discordId: string;
+      name: string;
+      avatarUrl: string | null;
+      isAdmin: boolean;
+      lastLoginAt: string | null;
+      steamid: string | null;
+      personaName: string | null;
+      gamesCount: number | null;
+      totalMinutes: number | null;
+    }[] = [];
+
+    if (ctx?.isAdmin) {
+      const guildIds = new Set(guildList.map((m) => m.id));
+      for (const k of known) {
+        if (guildIds.has(k.discordId)) continue;
+        const link = linkById.get(k.discordId);
+        const summary = link ? summaries.get(link.steamid) : null;
+        outsiders.push({
+          discordId: k.discordId,
+          name: k.globalName || k.username,
+          avatarUrl: k.avatarUrl,
+          isAdmin: Boolean(k.isAdmin),
+          lastLoginAt: k.lastLoginAt ? new Date(k.lastLoginAt).toISOString() : null,
+          steamid: link?.steamid ?? null,
+          personaName: link?.personaName ?? null,
+          gamesCount: summary?.totalGames ?? null,
+          totalMinutes: summary?.totalMinutes ?? null,
+        });
+      }
+      outsiders.sort((a, b) => (b.lastLoginAt ?? '').localeCompare(a.lastLoginAt ?? ''));
+    }
+
     return res.status(200).json({
       ok: true,
       viewer,
       members,
+      outsiders,
       total: members.length,
       withSteam: members.filter((m) => m.steam).length,
       botConfigured: isBotConfigured(),
