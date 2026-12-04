@@ -20,6 +20,9 @@ interface ProfileGame {
   appid: number | null;
   /** 'owned' | 'secondary' | 'family' — origine du jeu. */
   source?: string;
+  /** Le jeu est aussi possédé sur GOG / Epic : l'étiquette « Famille » n'a
+   *  alors plus de sens (on le possède vraiment). */
+  ownedElsewhere?: boolean;
   sourceSteamid?: string | null;
   name: string;
   headerImage: string | null;

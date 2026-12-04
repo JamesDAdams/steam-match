@@ -30,6 +30,8 @@ interface LibGame {
   headerImage: string | null;
   genres: string[];
   source?: string;
+  /** Le jeu est aussi possédé sur GOG / Epic (voir `mergeLibraries`). */
+  ownedElsewhere?: boolean;
   enriched: boolean;
   playtime: number;
   playtime2Weeks: number;
