@@ -403,7 +403,7 @@ watch(discordId, load);
                   Compte secondaire
                 </span>
                 <span
-                  v-else-if="g.source === 'family'"
+                  v-else-if="g.source === 'family' && !g.ownedElsewhere"
                   class="badge bg-ok-soft text-ok"
                   title="Provient de la bibliothèque d’un compte famille (Steam Families)"
                 >
@@ -415,14 +415,14 @@ watch(discordId, load);
                 <span
                   v-if="g.platforms?.includes('gog')"
                   class="badge bg-app-surface2 text-fg-muted"
-                  title="Également possédé sur GOG"
+                  title="Possédé sur GOG"
                 >
                   GOG
                 </span>
                 <span
                   v-if="g.platforms?.includes('epic')"
                   class="badge bg-app-surface2 text-fg-muted"
-                  title="Également possédé sur Epic"
+                  title="Possédé sur Epic"
                 >
                   Epic
                 </span>

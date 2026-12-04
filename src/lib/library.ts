@@ -64,6 +64,15 @@ export interface MergeableGame {
   playtime2Weeks: number;
   platforms?: string[];
   external?: { platform: string; accountName: string | null; minutes: number }[];
+  /**
+   * Vrai si le jeu est AUSSI possédé sur GOG ou Epic.
+   *
+   * Sert à ne pas afficher l'étiquette « Famille » sur un jeu qu'on possède
+   * réellement ailleurs : « Cyberpunk 2077 » prêté par la famille Steam mais
+   * acheté sur GOG n'est pas un jeu emprunté, et l'étiquette faisait croire
+   * le contraire.
+   */
+  ownedElsewhere?: boolean;
 }
 
 /**
@@ -98,6 +107,7 @@ export function mergeLibraries<T extends MergeableGame>(
     if (existing) {
       if (!existing.platforms) existing.platforms = ['steam'];
       if (!existing.platforms.includes(ext.platform)) existing.platforms.push(ext.platform);
+      existing.ownedElsewhere = true;
       existing.external = existing.external ?? [];
       existing.external.push({
         platform: ext.platform,
