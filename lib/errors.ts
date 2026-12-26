@@ -44,6 +44,12 @@ export function sanitizePayload<T>(value: T): T {
     return value.map((item) => sanitizePayload(item)) as unknown as T;
   }
   if (value && typeof value === 'object') {
+    // Ne réécrire QUE les objets simples : un Date (lastSyncAt…), un Buffer ou
+    // un autre objet à prototype doivent traverser JSON.stringify tels quels.
+    // Sans ce garde-fou, une Date devenait `{}` → « Invalid Date » côté écran.
+    const proto = Object.getPrototypeOf(value);
+    if (proto !== Object.prototype && proto !== null) return value;
+
     const out: Record<string, unknown> = {};
     for (const [key, item] of Object.entries(value as Record<string, unknown>)) {
       out[key] = sanitizePayload(item);
