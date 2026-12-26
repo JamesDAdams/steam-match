@@ -126,6 +126,7 @@ async function copyTable(table) {
   const dstSet = new Set(dstCols.map((c) => c.column_name));
   const cols = srcCols.map((c) => c.column_name).filter((c) => dstSet.has(c));
   const missing = srcCols.map((c) => c.column_name).filter((c) => !dstSet.has(c));
+  const typeByCol = new Map(srcCols.map((c) => [c.column_name, c.data_type]));
 
   if (missing.length) {
     console.warn(`  ! ${table} : colonnes absentes de la cible : ${missing.join(', ')}`);
@@ -143,10 +144,17 @@ async function copyTable(table) {
     const params = [];
     const values = slice.map((row) => {
       const placeholders = cols.map((col) => {
-        // `pg` sérialise lui-même : objet → JSON (jsonb), tableau → littéral
-        // Postgres (text[]), Date → timestamp. On ne convertit rien à la main.
+        // `pg` sérialise un OBJET en JSON, mais un TABLEAU en littéral Postgres
+        // (`{a,b}`) — ce qui casse une colonne jsonb qui contient un tableau
+        // (genres, tags, play_modes…). D'où le JSON.stringify explicite pour
+        // json/jsonb. Les vrais tableaux Postgres (ARRAY) restent tels quels.
         const value = row[col];
-        params.push(value === undefined ? null : value);
+        const type = typeByCol.get(col);
+        let param = value === undefined ? null : value;
+        if (value !== null && (type === 'json' || type === 'jsonb')) {
+          param = JSON.stringify(value);
+        }
+        params.push(param);
         return `$${params.length}`;
       });
       return `(${placeholders.join(', ')})`;

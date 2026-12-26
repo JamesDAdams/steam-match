@@ -102,7 +102,8 @@ Fonctionnement notable :
 - **Vue 3** + Vite + Tailwind (SPA, thème clair/sombre)
 - **API** : fonctions Netlify (`netlify/functions/`), un routeur unique
   `api.ts` qui mappe `/api/*` vers `lib/handlers/` et `api/`
-- **Base** : PostgreSQL (hébergeur au choix — Supabase, Neon, Postgres local) via Drizzle ORM (`db/schema.ts`) et le driver `pg` (`db/index.ts`)
+- **Base** : PostgreSQL — **Supabase Free** (projet `lbdg`, région `eu-central-1`, pooler `aws-1-eu-central-1.pooler.supabase.com:6543`) depuis la migration de décembre 2026. Driver `pg` (`db/index.ts`) + Drizzle (`db/schema.ts`), donc n'importe quel Postgres convient : changer d'hébergeur = changer `DATABASE_URL`.
+- **Migration d'hébergeur** : `npm run db:transfer` (`scripts/migrate-db.mjs`) — pousse le schéma Drizzle chez la cible (`drizzle-kit push` si la base est vierge), copie toutes les tables dans l'ordre des clés étrangères (tableaux jsonb sérialisés explicitement, `ON CONFLICT DO NOTHING`, relançable), remet les séquences et compare les comptes ligne à ligne. Source = `SOURCE_DATABASE_URL` (ou `DATABASE_URL`), cible = `TARGET_DATABASE_URL`.
 - **Discord** : OAuth pour la connexion, bot REST pour les salons, messages et
   événements
 - **Sécurité** : session signée en cookie, jetons GOG/Epic chiffrés en AES-256-GCM
