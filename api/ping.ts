@@ -17,8 +17,8 @@ export default async function handler(_req: any, res: any) {
     ['lib/access', () => import('../lib/access.ts')],
     ['lib/steam', () => import('../lib/steam.ts')],
     ['lib/discord', () => import('../lib/discord.ts')],
-    ['@neondatabase/serverless', () => import('@neondatabase/serverless')],
-    ['drizzle-orm/neon-http', () => import('drizzle-orm/neon-http')],
+    ['pg', () => import('pg')],
+    ['drizzle-orm/node-postgres', () => import('drizzle-orm/node-postgres')],
   ];
 
   for (const [name, load] of probes) {

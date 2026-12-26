@@ -4,7 +4,7 @@
  * Usage : node scripts/inspect-db.mjs
  */
 import fs from 'node:fs';
-import { neon } from '@neondatabase/serverless';
+import { Pool } from 'pg';
 
 const envFile = '.env.local';
 if (fs.existsSync(envFile)) process.loadEnvFile(envFile);
@@ -14,7 +14,23 @@ if (!process.env.DATABASE_URL) {
   process.exit(1);
 }
 
-const sql = neon(process.env.DATABASE_URL);
+const pool = new Pool({
+  connectionString: process.env.DATABASE_URL,
+  ssl: /localhost|127\.0\.0\.1/.test(process.env.DATABASE_URL) ? undefined : { rejectUnauthorized: false },
+});
+
+/**
+ * Imite la balise `neon()` : `sql\`…\`` renvoie directement les lignes.
+ * Permet de garder les requêtes du script telles quelles en passant à `pg`.
+ */
+const sql = async (strings, ...values) => {
+  const text = strings.reduce(
+    (acc, part, i) => acc + part + (i < values.length ? '$' + (i + 1) : ''),
+    '',
+  );
+  const result = await pool.query(text, values);
+  return result.rows;
+};
 
 const tables = await sql`
   select table_name

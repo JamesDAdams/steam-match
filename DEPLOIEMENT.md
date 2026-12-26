@@ -28,7 +28,7 @@ Preview et Development pour chacune).
 | Nom | Valeur |
 |---|---|
 | `STEAM_API_KEY` | ta clé — https://steamcommunity.com/dev/apikey |
-| `DATABASE_URL` | chaîne Neon (celle du tableau de bord, avec `-pooler` et `?sslmode=require`) |
+| `DATABASE_URL` | chaîne Postgres (Supabase : celle du *pooler*, `...pooler.supabase.com:6543`, avec `?sslmode=require`) |
 | `SESSION_SECRET` | `openssl rand -hex 32` — **génère-en un nouveau pour la prod** |
 | `BASE_URL` | `https://TON-PROJET.vercel.app` (sans slash final) |
 | `DISCORD_CLIENT_ID` | portail Discord → OAuth2 |
@@ -112,7 +112,7 @@ Points importants :
 
 ## Notes
 
-- **La base est partagée** entre local et prod : même Neon. Les données de test
+- **La base est partagée** entre local et prod : même Postgres. Les données de test
   locales apparaîtront en production. Pour séparer, crée une seconde branche
   Neon (`dev`) et utilise sa chaîne en local.
 - **`DISCORD_CLIENT_SECRET`** doit être reset s'il a circulé (courriel, ticket,

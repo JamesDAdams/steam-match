@@ -102,7 +102,7 @@ Fonctionnement notable :
 - **Vue 3** + Vite + Tailwind (SPA, thème clair/sombre)
 - **API** : fonctions Netlify (`netlify/functions/`), un routeur unique
   `api.ts` qui mappe `/api/*` vers `lib/handlers/` et `api/`
-- **Base** : PostgreSQL (Neon) via Drizzle ORM (`db/schema.ts`)
+- **Base** : PostgreSQL (hébergeur au choix — Supabase, Neon, Postgres local) via Drizzle ORM (`db/schema.ts`) et le driver `pg` (`db/index.ts`)
 - **Discord** : OAuth pour la connexion, bot REST pour les salons, messages et
   événements
 - **Sécurité** : session signée en cookie, jetons GOG/Epic chiffrés en AES-256-GCM
@@ -123,7 +123,7 @@ npm run dev                    # http://localhost:3000
 
 | Nom | Rôle |
 |---|---|
-| `DATABASE_URL` | chaîne de connexion Neon (avec `?sslmode=require`) |
+| `DATABASE_URL` | chaîne de connexion Postgres (Supabase/Neon/local) ; `?sslmode=require` pour un hôte distant |
 | `SESSION_SECRET` | signature des cookies — `openssl rand -hex 32` (32 caractères minimum) |
 | `BASE_URL` | URL publique du site, sans slash final (ex. `https://lbdg.eu`) |
 | `STEAM_API_KEY` | <https://steamcommunity.com/dev/apikey> |
@@ -166,7 +166,7 @@ et affiche l'avancement.
 
 Hébergement **Netlify** (site `le-bastion-des-gamers`), domaine `lbdg.eu`
 (DNS chez Cloudflare, proxy désactivé, certificat Let's Encrypt géré par
-Netlify), base **Neon**.
+Netlify), base **Postgres** (Supabase Free par défaut).
 
 ```bash
 git push origin main     # Netlify construit et déploie

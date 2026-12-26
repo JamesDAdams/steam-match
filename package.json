@@ -21,6 +21,7 @@
     "dev:vercel": "concurrently -n api,web -c cyan,magenta \"npm:dev:api\" \"npm:dev:web\"",
     "check:vues": "node scripts/render-check.mjs",
     "db:schema": "node scripts/apply-schema.mjs",
+    "db:transfer": "node scripts/migrate-db.mjs",
     "db:inspect": "node scripts/inspect-db.mjs",
     "test:netlify": "node scripts/test-netlify.mjs",
     "test:discord": "node scripts/test-discord-events.mjs",
@@ -31,14 +32,15 @@
     "check:types": "vue-tsc --noEmit"
   },
   "dependencies": {
-    "@neondatabase/serverless": "^0.10.4",
     "drizzle-orm": "^0.36.4",
+    "pg": "^8.23.1",
     "vue": "^3.5.13",
     "vue-router": "^4.5.0"
   },
   "devDependencies": {
     "@netlify/functions": "^6.1.2",
     "@types/node": "^26.6.6",
+    "@types/pg": "^8.23.1",
     "@vercel/node": "^32.0.0",
     "@vitejs/plugin-vue": "^5.2.1",
     "autoprefixer": "^10.4.20",
