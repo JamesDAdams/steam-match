@@ -65,7 +65,7 @@ function since(iso: string | null): string | null {
 
 /* ── Rafraîchissement automatique ─────────────────────────────────── */
 
-const REFRESH_MS = 60_000;
+const REFRESH_MS = 300_000;
 let timer: ReturnType<typeof setInterval> | null = null;
 
 function stopRefresh() {

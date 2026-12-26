@@ -33,6 +33,7 @@ function json(body: unknown, status = 200) {
 }
 
 export const config: Config = {
-  // Toutes les 20 minutes : quelques dizaines de jeux, sans marteler le Store.
-  schedule: '*/20 * * * *',
+  // Une fois par heure, à :00 comme tout le reste : un seul réveil de la base
+  // par heure (quota Neon gratuit = 191 h/mois de calcul).
+  schedule: '0 * * * *',
 };

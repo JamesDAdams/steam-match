@@ -12,6 +12,7 @@
  * 12 fonctions, plus de problème de résolution ESM.
  */
 import type { Handler, HandlerEvent, HandlerContext } from '@netlify/functions';
+import { sanitizePayload } from '../../lib/errors.ts';
 
 // Handlers de l'application (mêmes fichiers que sur Vercel).
 import pingHandler from '../../api/ping.ts';
@@ -198,7 +199,9 @@ export function createResponse() {
     },
     json(obj: unknown) {
       headers['content-type'] = 'application/json; charset=utf-8';
-      return finish(JSON.stringify(obj));
+      // Les erreurs de quota de la base arrivent en pavé JSON : on les
+      // remplace par une phrase lisible (voir lib/errors.ts).
+      return finish(JSON.stringify(sanitizePayload(obj)));
     },
     send(payload: unknown) {
       return finish(String(payload ?? ''));

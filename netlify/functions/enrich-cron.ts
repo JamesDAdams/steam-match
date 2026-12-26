@@ -8,12 +8,15 @@ import { runEnrich } from '../../lib/enrich-worker.ts';
  * l'enrichissement (nom, genres, prix) ne doit pas dépendre d'un clic. Cette
  * fonction planifiée Netlify traite la file en arrière-plan, sans intervention.
  *
- * POURQUOI TOUTES LES MINUTES :
+ * POURQUOI UNE FOIS PAR HEURE (et pas chaque minute) :
  * le worker est parallèle et limité par les API (Steam ~350 ms, CheapShark
- * 800 ms entre deux appels), pas par sa propre latence. Un passage traite donc
- * beaucoup plus de jeux qu'avant. Quand la file est vide, la fonction rend la
- * main en quelques centaines de ms : le coût d'un intervalle court est
- * négligeable, alors que le gain est réel tant qu'il reste des jeux.
+ * 800 ms entre deux appels), pas par sa propre latence : un passage traite
+ * donc beaucoup de jeux. En revanche, chaque passage RÉVEILLE la base Neon,
+ * qui met ensuite 5 minutes à se rendormir. Un cron chaque minute gardait le
+ * calcul allumé 24 h/24 — soit ~720 h/mois pour un quota gratuit de 191 h.
+ * C'est ce qui a conduit au 402 « exceeded the quota » et à l'arrêt du site.
+ * Un passage par heure suffit largement pour la file — même si
+ * l'enrichissement est plus lent qu'avant.
  *
  * POURQUOI 8 SECONDES :
  * les fonctions planifiées sont tuées à 10 s sur les plans sans marge
@@ -45,6 +48,8 @@ export default async () => {
 };
 
 export const config: Config = {
-  // Toutes les minutes (granularité minimale de Netlify).
-  schedule: '* * * * *',
+  // Une fois par heure, à :00 comme toutes les autres tâches : un seul réveil
+  // de la base par heure au lieu de deux. C'est ce qui ramène la consommation
+  // de calcul sous le quota gratuit (191 h/mois).
+  schedule: '0 * * * *',
 };

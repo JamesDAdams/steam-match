@@ -10,7 +10,7 @@ import { syncDiscordEvents } from '../../lib/events-sync.ts';
  * restait figée pendant des heures, faute de synchronisation.
  *
  * La synchronisation relit les événements, rafraîchit la liste des intéressés
- * (au plus 3 événements par passage, toutes les 5 minutes) et réécrit la
+ * (au plus 3 événements par passage, une fois par heure) et réécrit la
  * description quand cette liste change — y compris pour les personnes qui ont
  * cliqué directement dans Discord.
  */
@@ -33,7 +33,12 @@ function json(body: unknown, status = 200) {
 }
 
 export const config: Config = {
-  // Toutes les 5 minutes : assez court pour que le clic d'un membre sur
-  // Discord apparaisse vite sur le site et dans la description.
-  schedule: '*/5 * * * *',
+  // Une fois par heure, aligné sur :00 avec les autres tâches.
+  //
+  // POURQUOI PAS PLUS SOUVENT : chaque passage réveille la base Neon, qui met
+  // ensuite 5 min à se rendormir. Avec un cron toutes les 5 minutes, le calcul
+  // restait allumé 24 h/24 et brûlait le quota mensuel (402 « exceeded the
+  // quota », site à l'arrêt). Une heure de décalage sur la synchro des
+  // événements est un prix acceptable pour que la base tienne.
+  schedule: '0 * * * *',
 };

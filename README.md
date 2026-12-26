@@ -83,11 +83,16 @@ Fonctionnement notable :
   tâche planifiée — une fois par jour à 6 h par défaut, fréquence et heure
   réglables dans l'admin. Pas de bouton « rafraîchir » : les offres changent à
   la journée, et marteler les boutiques n'apporterait rien.
-- **Cron Netlify** : synchronisation Steam (toutes les heures), publications
-  Discord (sorties le matin, récap' à l'heure choisie), synchro GOG/Epic,
-  relecture des événements et de leurs intéressés toutes les 5 minutes,
-  rafraîchissement des jeux gratuits (6 h par défaut) et recherche des démos
-  jouables pour les jeux attendus (toutes les 20 minutes).
+- **Cron Netlify** : toutes les tâches tournent **une fois par heure, à :00**
+  (synchronisation Steam, publications Discord, synchro GOG/Epic, relecture des
+  événements, jeux gratuits, démos, enrichissement). Ce n'est pas de la
+  coquetterie : chaque passage réveille Neon, qui met ensuite 5 min à se
+  rendormir. Avec un cron toutes les minutes (enrichissement) et un toutes les
+  5 minutes (événements), le calcul restait allumé 24 h/24 — ~720 h/mois pour
+  un quota gratuit de 191 h. Le projet a fini en HTTP 402 « exceeded the
+  quota » et le site est tombé. Un réveil par heure ramène la consommation à
+  ~60 h/mois, avec de la marge pour les visites. Les encodings d'erreur de
+  quota sont traduits en phrase lisible (`lib/errors.ts`).
 
 ## Stack
 

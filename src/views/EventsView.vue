@@ -263,12 +263,14 @@ const nextEvent = computed(() => upcoming.value[0] ?? null);
  * ait à recharger la page. Deux déclencheurs suffisent :
  *   - le retour sur l'onglet (le cas réel : on supprime sur Discord puis on
  *     revient sur le site) ;
- *   - un rafraîchissement discret toutes les 30 s tant que la page est visible.
+ *   - un rafraîchissement discret toutes les 5 minutes tant que la page est
+ *     visible (les événements ne changent pas plus vite : la synchro côté
+ *     serveur tourne une fois par heure, et chaque appel réveille la base).
  *
  * On recharge sans repasser par les squelettes : sinon la liste clignote à
  * chaque passage, ce qui est plus gênant que le problème d'origine.
  */
-const REFRESH_MS = 30_000;
+const REFRESH_MS = 300_000;
 let refreshTimer: ReturnType<typeof setInterval> | undefined;
 
 async function refreshQuietly() {

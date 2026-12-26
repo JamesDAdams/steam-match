@@ -17,6 +17,7 @@
  *   3. fallback      → index.html transformé, pour les routes du SPA (vue-router)
  */
 import http from 'node:http';
+import { sanitizePayload } from '../lib/errors.ts';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -116,7 +117,7 @@ function makeRes(raw) {
     json(obj) {
       res.setHeader('content-type', 'application/json; charset=utf-8');
       // On respecte le code posé par res.status(), sinon un 400 devient un 200.
-      return res._raw(res.statusCode, JSON.stringify(obj));
+      return res._raw(res.statusCode, JSON.stringify(sanitizePayload(obj)));
     },
     send(body) {
       return res._raw(res.statusCode, String(body ?? ''));

@@ -47,5 +47,9 @@ function json(body: unknown, status = 200) {
 
 export const config: Config = {
   // Décalé de 5 minutes : évite de concurrencer les autres tâches de l'heure.
-  schedule: '5 * * * *',
+  // Réveil aligné sur :00 (et :30 pour les tâches longues) : chaque passage
+  // réveille la base Neon, qui met ensuite 5 min à se rendormir. Avec des
+  // crons toutes les minutes, le calcul restait allumé 24 h/24 et brûlait
+  // le quota mensuel (402 « exceeded the quota »).
+  schedule: '0 * * * *',
 };
