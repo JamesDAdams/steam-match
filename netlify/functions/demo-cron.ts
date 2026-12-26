@@ -34,6 +34,6 @@ function json(body: unknown, status = 200) {
 
 export const config: Config = {
   // Une fois par heure, à :00 comme tout le reste : un seul réveil de la base
-  // par heure (quota Neon gratuit = 191 h/mois de calcul).
+  // par heure (quota Neon gratuit = 100 CU-h/mois).
   schedule: '0 * * * *',
 };

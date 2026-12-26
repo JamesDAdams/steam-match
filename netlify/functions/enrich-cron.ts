@@ -13,7 +13,7 @@ import { runEnrich } from '../../lib/enrich-worker.ts';
  * 800 ms entre deux appels), pas par sa propre latence : un passage traite
  * donc beaucoup de jeux. En revanche, chaque passage RÉVEILLE la base Neon,
  * qui met ensuite 5 minutes à se rendormir. Un cron chaque minute gardait le
- * calcul allumé 24 h/24 — soit ~720 h/mois pour un quota gratuit de 191 h.
+ * calcul allumé 24 h/24 — soit ~180 CU-h/mois pour un quota gratuit de 100.
  * C'est ce qui a conduit au 402 « exceeded the quota » et à l'arrêt du site.
  * Un passage par heure suffit largement pour la file — même si
  * l'enrichissement est plus lent qu'avant.
@@ -50,6 +50,6 @@ export default async () => {
 export const config: Config = {
   // Une fois par heure, à :00 comme toutes les autres tâches : un seul réveil
   // de la base par heure au lieu de deux. C'est ce qui ramène la consommation
-  // de calcul sous le quota gratuit (191 h/mois).
+  // de calcul sous le quota gratuit (100 CU-h/mois).
   schedule: '0 * * * *',
 };

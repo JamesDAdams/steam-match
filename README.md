@@ -88,11 +88,14 @@ Fonctionnement notable :
   événements, jeux gratuits, démos, enrichissement). Ce n'est pas de la
   coquetterie : chaque passage réveille Neon, qui met ensuite 5 min à se
   rendormir. Avec un cron toutes les minutes (enrichissement) et un toutes les
-  5 minutes (événements), le calcul restait allumé 24 h/24 — ~720 h/mois pour
-  un quota gratuit de 191 h. Le projet a fini en HTTP 402 « exceeded the
-  quota » et le site est tombé. Un réveil par heure ramène la consommation à
-  ~60 h/mois, avec de la marge pour les visites. Les encodings d'erreur de
-  quota sont traduits en phrase lisible (`lib/errors.ts`).
+  5 minutes (événements), le calcul restait allumé 24 h/24 — soit ~180 CU-h/mois
+  (0,25 CU × 720 h) pour un quota gratuit de 100 CU-h. Le projet a fini en
+  HTTP 402 « exceeded the quota » et le site est tombé. Un réveil par heure
+  ramène la consommation à ~15 CU-h/mois, avec de la marge pour les visites.
+  Les encodages d'erreur de quota sont traduits en phrase lisible
+  (`lib/errors.ts`). Rappel des limites Free : 100 CU-h, 1 Go de stockage et
+  5 Go de trafic sortant par projet et par mois — c'est aussi ce dernier qui
+  coupe le projet (même HTTP 402) ; à surveiller dans la console Neon.
 
 ## Stack
 
